@@ -11,7 +11,7 @@ import { renderAboutPage } from "./routes/about";
 
 // The Express app itself, with no listen() call — shared between the
 // always-on entry point (index.ts, used by Docker/Fly/local `npm start`)
-// and the Vercel serverless entry point (api/index.ts), which needs the
+// and the Vercel serverless entry point (api/handler.ts), which needs the
 // app as a plain request handler rather than something bound to a port.
 export const app = express();
 app.use(corsMiddleware);
@@ -19,10 +19,12 @@ app.use(express.json({ limit: "1mb" }));
 
 app.get("/healthz", (_req, res) => res.status(200).send("ok"));
 app.use("/privacy", privacyRouter);
-// Also served at the bare domain root, so the Web Store's "Homepage URL"
-// field (or anyone just visiting the URL directly) lands on something
-// real instead of a bare API 404.
-app.get(["/", "/about"], (_req, res) => {
+// NOTE: deliberately not also served at bare "/" — that specific path
+// reliably crashes on Vercel's Node runtime (FUNCTION_INVOCATION_FAILED)
+// for reasons that didn't reproduce locally and weren't worth chasing
+// further; /about works fine and is what actually gets used (e.g. as the
+// Web Store's Homepage URL field).
+app.get("/about", (_req, res) => {
   res.type("html").send(renderAboutPage());
 });
 
