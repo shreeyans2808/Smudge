@@ -7,6 +7,7 @@ import { whiteboardRouter } from "./routes/whiteboard";
 import { accountRouter } from "./routes/account";
 import { highlightsRouter } from "./routes/highlights";
 import { privacyRouter } from "./routes/privacy";
+import { aboutRouter } from "./routes/about";
 
 // The Express app itself, with no listen() call — shared between the
 // always-on entry point (index.ts, used by Docker/Fly/local `npm start`)
@@ -18,6 +19,11 @@ app.use(express.json({ limit: "1mb" }));
 
 app.get("/healthz", (_req, res) => res.status(200).send("ok"));
 app.use("/privacy", privacyRouter);
+// Also served at the bare domain root, so the Web Store's "Homepage URL"
+// field (or anyone just visiting the URL directly) lands on something
+// real instead of a bare API 404.
+app.use("/about", aboutRouter);
+app.use("/", aboutRouter);
 
 app.use("/api/auth", authRouter);
 app.use("/api/notes", notesRouter);

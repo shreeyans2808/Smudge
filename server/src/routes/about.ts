@@ -1,0 +1,92 @@
+import { Router } from "express";
+import { MASCOT_ICON_BASE64 } from "../about-icon";
+
+// A public landing page for the Chrome Web Store's optional "Homepage URL"
+// field — the repo is private, so linking that directly would just show
+// visitors a 404/login wall. Served from here (rather than a separate
+// static site) so there's nothing extra to host or keep in sync.
+export const aboutRouter = Router();
+
+aboutRouter.get("/", (_req, res) => {
+  res.type("html").send(`<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Smudge — Sticky notes, quotes, and drawing for any webpage</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Smudge lets you add sticky notes, highlighted quotes, and freehand drawings on top of any webpage or PDF, saved to your account so they reappear on your next visit." />
+    <style>
+      * { box-sizing: border-box; }
+      body { font: 16px/1.6 system-ui, sans-serif; margin: 0; color: #1c1f26; background: #fff; }
+      .hero {
+        background: linear-gradient(135deg, #4c7ef2, #2f5bc4);
+        color: #fff;
+        padding: 56px 20px 64px;
+        text-align: center;
+      }
+      .hero img { width: 112px; height: 112px; border-radius: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+      .hero h1 { font-size: 34px; margin: 20px 0 8px; }
+      .hero p { font-size: 18px; opacity: 0.92; max-width: 560px; margin: 0 auto; }
+      main { max-width: 680px; margin: 0 auto; padding: 40px 20px 60px; }
+      h2 { font-size: 20px; margin-top: 36px; }
+      ul { padding-left: 20px; }
+      li { margin-bottom: 8px; }
+      .cta {
+        display: inline-block;
+        margin-top: 26px;
+        background: #fff;
+        color: #2f5bc4;
+        font-weight: 700;
+        padding: 12px 26px;
+        border-radius: 24px;
+        text-decoration: none;
+      }
+      footer { text-align: center; padding: 30px 20px 50px; color: #666; font-size: 14px; }
+      footer a { color: #2f5bc4; }
+    </style>
+  </head>
+  <body>
+    <div class="hero">
+      <img src="data:image/png;base64,${MASCOT_ICON_BASE64}" alt="Smudge mascot" />
+      <h1>Smudge</h1>
+      <p>Sticky notes, highlighted quotes, and freehand drawing on top of any webpage or PDF.</p>
+      <a class="cta" href="/privacy">Privacy Policy</a>
+    </div>
+    <main>
+      <h2>What it does</h2>
+      <p>
+        Smudge turns any webpage into a space you can actually mark up. Drop sticky
+        notes anywhere on a page. Highlight and quote passages of text, with each
+        quote linking back to exactly where it came from. Draw, sketch, type text
+        directly onto the page, drop in an image, or point things out with a laser
+        pointer, right over the page content.
+      </p>
+
+      <h2>Works on PDFs too</h2>
+      <p>
+        PDFs get their own enhanced viewer with real text selection, so quoting and
+        highlighting work exactly like they do on a regular website, not just a
+        flattened image you can't interact with.
+      </p>
+
+      <h2>Saved to your account</h2>
+      <p>
+        Sign in with your Google account and everything you create is saved
+        automatically. Come back to the same page later, on the same computer or a
+        different one, and your notes, highlights, and drawings are exactly where
+        you left them.
+      </p>
+
+      <h2>Privacy</h2>
+      <p>
+        Smudge only touches the pages you choose to annotate. It never reads your
+        general browsing history, and nothing is stored at all if you're signed
+        out. Full details: <a href="/privacy">Privacy Policy</a>.
+      </p>
+    </main>
+    <footer>
+      Questions or support: <a href="mailto:claudebachao@gmail.com">claudebachao@gmail.com</a>
+    </footer>
+  </body>
+</html>`);
+});
