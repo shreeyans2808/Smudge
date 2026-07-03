@@ -1,14 +1,16 @@
-import { Router } from "express";
 import { MASCOT_ICON_BASE64 } from "../about-icon";
 
 // A public landing page for the Chrome Web Store's optional "Homepage URL"
 // field — the repo is private, so linking that directly would just show
 // visitors a 404/login wall. Served from here (rather than a separate
 // static site) so there's nothing extra to host or keep in sync.
-export const aboutRouter = Router();
-
-aboutRouter.get("/", (_req, res) => {
-  res.type("html").send(`<!DOCTYPE html>
+//
+// A plain render function (registered directly against two paths in
+// app.ts, via app.get(["/", "/about"], ...)) rather than a Router mounted
+// twice — mounting the same Router instance at both "/" and "/about"
+// caused the root path specifically to crash on Vercel's Node runtime.
+export function renderAboutPage(): string {
+  return `<!DOCTYPE html>
 <html>
   <head>
     <meta charset="utf-8" />
@@ -88,5 +90,5 @@ aboutRouter.get("/", (_req, res) => {
       Questions or support: <a href="mailto:claudebachao@gmail.com">claudebachao@gmail.com</a>
     </footer>
   </body>
-</html>`);
-});
+</html>`;
+}
