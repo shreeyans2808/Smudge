@@ -6,6 +6,7 @@ import { notesRouter } from "./routes/notes";
 import { whiteboardRouter } from "./routes/whiteboard";
 import { accountRouter } from "./routes/account";
 import { highlightsRouter } from "./routes/highlights";
+import { privacyRouter } from "./routes/privacy";
 
 // The Express app itself, with no listen() call — shared between the
 // always-on entry point (index.ts, used by Docker/Fly/local `npm start`)
@@ -16,6 +17,7 @@ app.use(corsMiddleware);
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/healthz", (_req, res) => res.status(200).send("ok"));
+app.use("/privacy", privacyRouter);
 
 app.use("/api/auth", authRouter);
 app.use("/api/notes", notesRouter);

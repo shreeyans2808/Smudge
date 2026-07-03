@@ -1,6 +1,6 @@
 # Smudge — Privacy Policy
 
-_Last updated: 2026-07-03_
+_Last updated: 2026-07-04_
 
 Smudge is a Chrome extension that lets you add sticky notes, quoted
 passages, and drawings on top of any webpage, and saves them so they reappear
@@ -34,7 +34,7 @@ share, or use this data for advertising, and we do not use it to train models.
 
 Annotation data and account records are stored in a Postgres database operated
 by the developer (hosted on Neon), served by an application server hosted on
-Fly.io. Data in transit is sent over HTTPS.
+Vercel. Data in transit is sent over HTTPS.
 
 ## Your controls
 
