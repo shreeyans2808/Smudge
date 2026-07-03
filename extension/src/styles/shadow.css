@@ -153,6 +153,14 @@ button {
   background: rgba(59, 111, 232, 0.1);
   color: #3b6fe8;
 }
+.sd-side-btn-active {
+  background: #3b6fe8;
+  color: #fff;
+}
+.sd-side-btn-active:hover {
+  background: #2f5bc4;
+  color: #fff;
+}
 .sd-side-label {
   white-space: nowrap;
 }

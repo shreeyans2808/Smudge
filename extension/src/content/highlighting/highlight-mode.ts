@@ -1,7 +1,10 @@
-// Always listening — no mode to turn on first. Select text anywhere on the
-// page and a small floating color picker appears right next to it; pick a
-// color to highlight, or ignore it and the popup just goes away on the next
-// click/selection change.
+// Toggled on/off via a button on the side toolbar (see side-toolbar.ts) —
+// while on, selecting text anywhere on the page shows a small floating
+// color picker right next to it; pick a color to highlight, or ignore it
+// and the popup just goes away on the next click/selection change. Off by
+// default (and reset to off on every fresh page load, same as the side
+// toolbar itself), so plain text selection behaves normally until you
+// explicitly turn it on for that page.
 
 import { getShadowRoot } from "../shadow-root";
 import { encodeCurrentSelection } from "../quoting/text-quote-selector";
@@ -11,10 +14,20 @@ import type { TextQuoteSelector } from "../../shared/types";
 
 export class HighlightMode {
   private popupEl: HTMLElement | null = null;
+  private active = false;
 
   constructor(private onHighlight: (selector: TextQuoteSelector, color: string) => void) {
     document.addEventListener("mouseup", () => this.handleMouseUp());
     document.addEventListener("mousedown", (e) => this.handleGlobalMouseDown(e));
+  }
+
+  toggle(): void {
+    this.active = !this.active;
+    if (!this.active) this.hidePopup();
+  }
+
+  isActive(): boolean {
+    return this.active;
   }
 
   private handleGlobalMouseDown(e: MouseEvent): void {
@@ -22,6 +35,7 @@ export class HighlightMode {
   }
 
   private handleMouseUp(): void {
+    if (!this.active) return;
     // Don't compete with the Quote flow's own selection listener while a
     // citation pick is in progress.
     if (isCitePicking()) return;

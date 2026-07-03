@@ -60,11 +60,13 @@ export async function bootstrapStickyDraw(): Promise<void> {
   // suggest anything was still loading.
   let postIts: PostItManager | null = null;
   let whiteboard: WhiteboardOverlay | null = null;
-  const pendingClicks: Array<"note" | "draw"> = [];
+  let highlightMode: HighlightMode | null = null;
+  const pendingClicks: Array<"note" | "draw" | "highlight"> = [];
 
   const sideToolbar = new SideToolbar({
     onNote: () => (postIts ? postIts.addNote() : pendingClicks.push("note")),
     onDraw: () => (whiteboard ? whiteboard.toggle() : pendingClicks.push("draw")),
+    onToggleHighlight: () => (highlightMode ? highlightMode.toggle() : pendingClicks.push("highlight")),
   });
 
   dispatch = (action) => {
@@ -103,11 +105,6 @@ export async function bootstrapStickyDraw(): Promise<void> {
     () => wbQueue.flushNow(),
   );
 
-  for (const click of pendingClicks) {
-    if (click === "note") postIts.addNote();
-    else whiteboard.toggle();
-  }
-
   const highlightsQueue = new SaveQueue<Highlight[]>(
     "highlights",
     pageKey,
@@ -117,9 +114,13 @@ export async function bootstrapStickyDraw(): Promise<void> {
   );
   const highlights = new HighlightManager((data) => highlightsQueue.schedule(data));
   highlights.loadInitial(initialHighlights);
-  // Always listening for text selections — no mode to turn on first (see
-  // highlight-mode.ts).
-  new HighlightMode((selector, color) => highlights.add(selector, color));
+  highlightMode = new HighlightMode((selector, color) => highlights.add(selector, color));
+
+  for (const click of pendingClicks) {
+    if (click === "note") postIts.addNote();
+    else if (click === "draw") whiteboard.toggle();
+    else highlightMode.toggle();
+  }
 
   onAuthStateChange((state) => {
     if (!state) return; // signed out mid-session: keep working locally, just stop persisting
