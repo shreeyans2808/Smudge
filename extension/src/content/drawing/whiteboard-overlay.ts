@@ -391,6 +391,18 @@ export class WhiteboardOverlay {
     // both make the canvas feel broken.
     e.preventDefault();
 
+    // That same preventDefault() also blocks the browser's normal "clicking
+    // elsewhere blurs the focused element" behavior, since blurring is part
+    // of the default action it just suppressed. Without handling this
+    // explicitly, clicking on the canvas to finish editing text often
+    // wouldn't actually commit it — blur() is called here so it does, and
+    // this click is treated as "just closing the editor," not also the
+    // start of a new action (drawing/selecting) underneath it.
+    if (this.textEditor) {
+      this.textEditor.blur();
+      return;
+    }
+
     if (this.tool === "select") {
       const [x, y] = getPagePos(e);
       const hit = hitTestShape(this.undoRedo.current, x, y, this.ctx);
@@ -708,12 +720,9 @@ export class WhiteboardOverlay {
       });
     }
 
-    const onBlur = () => {
-      setTimeout(() => {
-        this.commitText(px, py, existing?.fontSize ?? this.size * 4, existing?.color ?? this.color);
-      }, 0);
-    };
-    div.addEventListener("blur", onBlur);
+    div.addEventListener("blur", () => {
+      this.commitText(px, py, existing?.fontSize ?? this.size * 4, existing?.color ?? this.color);
+    });
     div.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
         ev.preventDefault();
