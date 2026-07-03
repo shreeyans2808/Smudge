@@ -6,7 +6,6 @@ import { ensureImageLoaded, pruneImageCache } from "./image-cache";
 import { LaserPointer } from "./laser";
 import { UndoRedoStack } from "./undo-redo";
 import { Palette, type Tool } from "./palette";
-import { startCitePick } from "../quoting/cite-pick";
 import { joinTextAndCites, parseNoteContent } from "../quoting/cite";
 import { COLORS, SIZES, MAX_IMAGE_SIDE } from "../../shared/types";
 import type { WBData, WBShape, PenShape, LineShape, TextShape, ImageShape, CiteRef } from "../../shared/types";
@@ -60,7 +59,6 @@ export class WhiteboardOverlay {
   private marquee: Marquee | null = null;
   private selectedIds = new Set<string>();
   private textEditor: HTMLElement | null = null;
-  private quoteBtn: HTMLButtonElement | null = null;
   private textCites: CiteRef[] = [];
   private editingTextId: string | null = null;
   private resizeObserver: ResizeObserver;
@@ -601,9 +599,19 @@ export class WhiteboardOverlay {
     const [x, y] = getPagePos(e);
     const dx = x - moving.startX;
     const dy = y - moving.startY;
-    this.undoRedo.replaceMany(moving.shapes.map((s) => translateShape(s, dx, dy)));
     this.moving = null;
     this.othersCache = null;
+
+    // A click (not a drag) on a single text shape opens it for editing,
+    // instead of "moving" it by zero pixels. Same 4px threshold used
+    // elsewhere (drag.ts) to tell a click from a drag.
+    const singleShape = moving.shapes.length === 1 ? moving.shapes[0]! : null;
+    if (Math.hypot(dx, dy) <= 4 && singleShape?.t === "text") {
+      this.openTextEditor(e, singleShape);
+      return;
+    }
+
+    this.undoRedo.replaceMany(moving.shapes.map((s) => translateShape(s, dx, dy)));
   }
 
   // ---------- Image tool ----------
@@ -668,6 +676,9 @@ export class WhiteboardOverlay {
     const vy = py - window.scrollY;
 
     this.editingTextId = existing?.id ?? null;
+    // Existing cite tokens (from before the Quote button was removed) are
+    // still parsed out and re-joined on commit so old text shapes that have
+    // them keep working — there's just no way to add new ones here anymore.
     const { plain, cites } = existing ? parseNoteContent(existing.text) : { plain: "", cites: [] };
     this.textCites = cites;
 
@@ -685,24 +696,20 @@ export class WhiteboardOverlay {
     // onDown(): focusing synchronously inside the mousedown handler that
     // created this element is fragile across browsers.
     requestAnimationFrame(() => div.focus());
-
-    const quoteBtn = document.createElement("button");
-    quoteBtn.className = "sd-quote-btn";
-    quoteBtn.textContent = "Quote";
-    quoteBtn.style.left = `${vx}px`;
-    quoteBtn.style.top = `${Math.max(0, vy - 22)}px`;
-    quoteBtn.addEventListener("mousedown", (ev) => ev.preventDefault());
-    quoteBtn.addEventListener("click", async () => {
-      const ref = await startCitePick();
-      if (ref) this.textCites.push(ref);
-      div.focus();
-    });
-    getShadowRoot().appendChild(quoteBtn);
-    this.quoteBtn = quoteBtn;
+    // Select-all so clicking straight into an existing text shape lets you
+    // start typing to replace it, without needing to manually clear it first.
+    if (existing) {
+      requestAnimationFrame(() => {
+        const range = document.createRange();
+        range.selectNodeContents(div);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      });
+    }
 
     const onBlur = () => {
       setTimeout(() => {
-        if (document.activeElement === quoteBtn) return; // clicking Quote shouldn't commit yet
         this.commitText(px, py, existing?.fontSize ?? this.size * 4, existing?.color ?? this.color);
       }, 0);
     };
@@ -723,9 +730,7 @@ export class WhiteboardOverlay {
     const plain = this.textEditor.textContent ?? "";
     const text = joinTextAndCites(plain, this.textCites);
     this.textEditor.remove();
-    this.quoteBtn?.remove();
     this.textEditor = null;
-    this.quoteBtn = null;
 
     if (plain.trim() || this.textCites.length) {
       const shape: TextShape = {
@@ -742,6 +747,10 @@ export class WhiteboardOverlay {
       } else {
         this.undoRedo.pushShape(shape);
       }
+    } else if (this.editingTextId) {
+      // Edited down to nothing — remove the shape rather than leave an
+      // empty one behind.
+      this.undoRedo.removeMany(new Set([this.editingTextId]));
     }
     this.editingTextId = null;
     this.textCites = [];
@@ -749,9 +758,7 @@ export class WhiteboardOverlay {
 
   private cancelTextEditor(): void {
     this.textEditor?.remove();
-    this.quoteBtn?.remove();
     this.textEditor = null;
-    this.quoteBtn = null;
     this.editingTextId = null;
     this.textCites = [];
   }

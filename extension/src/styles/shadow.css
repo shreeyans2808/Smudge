@@ -298,21 +298,6 @@ button {
   -webkit-user-select: text;
 }
 
-.sd-quote-btn {
-  position: fixed;
-  z-index: 23;
-  font: 11px system-ui, sans-serif;
-  font-weight: 600;
-  background: #1a73e8;
-  color: #fff;
-  border: none;
-  border-radius: 10px;
-  padding: 3px 9px;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.sd-quote-btn:hover { background: #1665c9; }
-
 /* ---------- Floating tool palette ---------- */
 .sd-palette {
   --sd-accent: #3b6fe8;
