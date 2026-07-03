@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Smudge — Settings</title>
+    <style>
+      body { font: 14px/1.6 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 20px; color: #222; }
+      h1 { font-size: 20px; }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .brand img { width: 32px; height: 32px; border-radius: 8px; }
+      .brand h1 { margin: 0; }
+      h2 { font-size: 16px; margin-top: 28px; }
+      code { background: #f2f2f2; padding: 1px 5px; border-radius: 4px; }
+      button { padding: 8px 14px; border: 1px solid #c33; background: #fff; color: #c33; border-radius: 6px; cursor: pointer; }
+      button:hover { background: #fdeaea; }
+      label.toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+      label.toggle input { margin-top: 3px; }
+    </style>
+  </head>
+  <body>
+    <div class="brand">
+      <img src="../icons/48.png" alt="" />
+      <h1>Smudge — Settings &amp; Privacy</h1>
+    </div>
+    <p>Smudge lets you add sticky notes, quoted text, and drawings on top of any webpage. Your notes and drawings are saved to your account (identified via Google Sign-In) so they reappear the next time you visit the same page.</p>
+
+    <h2>PDF viewer</h2>
+    <p>By default, PDFs open normally in Chrome's own viewer. Chrome keeps a PDF's actual content sealed inside an embedded object that no extension can see into or receive clicks through, so <strong>none of Smudge's features — notes, drawing, quoting, or highlighting — can be used there</strong>. To annotate a PDF, open Smudge's own bundled viewer for it from the popup's "Open enhanced PDF viewer" button (or turn on the option below to do this automatically) — it renders the PDF as a real page, so everything works there normally.</p>
+    <label class="toggle">
+      <input type="checkbox" id="pdf-auto-open" />
+      <span>Always open PDFs directly in Smudge's enhanced viewer, instead of Chrome's normal one.</span>
+    </label>
+
+    <h2>What we permission and why</h2>
+    <ul>
+      <li><code>host_permissions (https://*/*, http://*/*)</code> — required so the sticky-note and drawing overlay can run on any site you visit.</li>
+      <li><code>identity</code> — used only to sign you in with Google; we never request Drive, Calendar, or other sensitive scopes.</li>
+      <li><code>storage</code> — stores only your session token locally. Your actual notes, quotes, and drawings are stored on our server, not in local browser storage.</li>
+    </ul>
+
+    <h2>What data we collect</h2>
+    <p>When you create a sticky note, quote, or drawing, we store: a normalized identifier for the page (its URL, not full browsing history), the text/positions/shapes you created, and your Google account email + an internal user id. This data is used solely to restore your annotations when you revisit the page. We do not sell or share this data with third parties.</p>
+
+    <h2>Delete your data</h2>
+    <p>You can permanently delete your account and all associated notes/drawings at any time.</p>
+    <button id="delete-data">Delete my data</button>
+    <p id="delete-status"></p>
+
+    <h2>Contact</h2>
+    <p>Questions or concerns: <a href="mailto:claudebachao@gmail.com">claudebachao@gmail.com</a></p>
+
+    <script type="module" src="../options/options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "name": "sticky-draw-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc && mkdir -p dist/migrate && cp src/migrate/*.sql dist/migrate/",
+    "start": "node dist/index.js",
+    "migrate": "node dist/migrate/run.js",
+    "dev": "ts-node-dev --respawn src/index.ts"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "pg": "^8.13.0",
+    "cors": "^2.8.5",
+    "jsonwebtoken": "^9.0.2",
+    "google-auth-library": "^9.14.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "ts-node-dev": "^2.0.0",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.7.0",
+    "@types/cors": "^2.8.17",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/pg": "^8.11.10"
+  }
+}

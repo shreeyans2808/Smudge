@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: sticky-draw-server
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sticky-draw-db
+          property: connectionString
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ALLOWED_EXTENSION_IDS
+        sync: false
+      - key: NODE_ENV
+        value: production
+
+databases:
+  - name: sticky-draw-db
+    plan: free

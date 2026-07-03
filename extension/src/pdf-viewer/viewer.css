@@ -1,0 +1,123 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #525659;
+  min-height: 100%;
+}
+
+body {
+  font: 13px system-ui, sans-serif;
+}
+
+#pdf-toolbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1001;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  background: #2b2d30;
+  color: #ccc;
+  font-size: 12px;
+}
+#pdf-back-link {
+  color: #9db8f5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+#pdf-back-link:hover { text-decoration: underline; }
+#pdf-toolbar-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+
+#pdf-status {
+  position: fixed;
+  top: 34px;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  padding: 8px;
+  text-align: center;
+  color: #eee;
+  background: #3a3d40;
+  font-size: 12px;
+}
+#pdf-status.hidden { display: none; }
+
+#pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 50px 16px 36px;
+}
+
+.pdf-page {
+  position: relative;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.pdf-page canvas {
+  display: block;
+}
+
+/* Adapted from pdf.js's own reference stylesheet (web/pdf_viewer.css) —
+   using the real thing here, not an approximation, since the approximation
+   was missing the two rules that actually matter for text layer accuracy:
+   the font-size calc() below, and the transform calc() below. Both consume
+   custom properties pdf.js's TextLayer sets per span via JS (--font-height,
+   --scale-x, --rotate) and per-container (--min-font-size) — without the
+   CSS rules to consume them, every span rendered at the browser's default
+   font-size instead of its real PDF-derived one, which is what made
+   selection look glitchy: the invisible (but selectable) text didn't
+   actually line up with the visible canvas glyphs underneath it. */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 1;
+
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer span,
+.textLayer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+.textLayer ::selection {
+  background: rgba(59, 111, 232, 0.35);
+}

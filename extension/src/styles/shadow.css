@@ -1,0 +1,419 @@
+/* All rules are scoped inside our shadow root; nothing here leaks to the host page. */
+
+* { box-sizing: border-box; }
+
+button {
+  font-family: inherit;
+}
+
+.sd-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 5px;
+  color: #5a4a30;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.sd-icon-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: #000;
+}
+
+#sd-notes-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+#sd-canvas-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.sd-shapes-canvas {
+  /* Fixed + viewport-sized, not absolute + full-page-sized: see
+     whiteboard-overlay.ts for why (a canvas sized to a 14-page PDF's whole
+     scrollHeight was itself the remaining cost, independent of how little
+     of it any single frame actually redrew). */
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  /* Promotes this canvas to its own compositor layer. Without this, the
+     browser has no reason to isolate repaints to just this element — every
+     stroke can force a repaint of everything else sharing its paint region,
+     which on the PDF viewer means thousands of absolutely-positioned text
+     spans across every rendered page. contain:paint stops this element's
+     repaints from affecting (or being affected by) anything outside its own
+     bounds; will-change:transform is the standard hint that pushes it onto
+     the GPU as its own layer instead of being repainted as part of the page. */
+  contain: paint;
+  will-change: transform;
+}
+
+.sd-shapes-canvas.sd-active {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.sd-laser-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 16;
+  pointer-events: none;
+}
+
+/* ---------- Persistent text highlights ---------- */
+#sd-highlights-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.sd-highlight {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.sd-highlight:hover {
+  outline: 1px dashed rgba(0, 0, 0, 0.45);
+}
+
+.sd-highlight-popup {
+  position: fixed;
+  z-index: 30;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #23262d;
+  padding: 6px 8px;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  pointer-events: auto;
+}
+.sd-highlight-popup .sd-color-swatch {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Side toolbar (toggled by clicking the extension icon) ---------- */
+.sd-side-toolbar {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  transform: translate(100%, -50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px 0 0 10px;
+  box-shadow: -4px 4px 16px rgba(20, 20, 30, 0.18);
+  padding: 8px 6px;
+  pointer-events: auto;
+  transition: transform 0.18s ease;
+}
+.sd-side-toolbar.sd-visible {
+  transform: translate(0, -50%);
+}
+.sd-side-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 56px;
+  padding: 8px 4px;
+  border: none;
+  background: transparent;
+  border-radius: 7px;
+  color: #4b5563;
+  cursor: pointer;
+  font: 10px system-ui, sans-serif;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.sd-side-btn:hover {
+  background: rgba(59, 111, 232, 0.1);
+  color: #3b6fe8;
+}
+.sd-side-label {
+  white-space: nowrap;
+}
+
+/* ---------- Post-it ---------- */
+.postit-card {
+  position: absolute;
+  width: 220px;
+  min-height: 160px;
+  border-radius: 4px;
+  box-shadow: 2px 3px 12px rgba(0, 0, 0, 0.25);
+  font: 13px/1.4 system-ui, sans-serif;
+  color: #3a2f1e;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.postit-fold {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 0 18px 18px;
+  border-color: transparent transparent rgba(0, 0, 0, 0.08) transparent;
+}
+
+.postit-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 6px;
+  cursor: grab;
+  user-select: none;
+}
+.postit-header .spacer { flex: 1; }
+
+.postit-card textarea {
+  flex: 1;
+  border: none;
+  background: transparent;
+  resize: none;
+  padding: 0 10px 8px;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+
+.postit-cites {
+  padding: 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cite-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 11px;
+  color: #4a3a20;
+}
+.cite-card:hover { background: rgba(0, 0, 0, 0.12); }
+.cite-card .snippet { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cite-card .remove {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  opacity: 0.6;
+}
+.cite-card .remove:hover { opacity: 1; }
+
+.postit-minimized-btn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  min-width: 120px;
+  max-width: 200px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.25);
+  font: 12px system-ui, sans-serif;
+  color: #3a2f1e;
+  cursor: grab;
+  pointer-events: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Cite pick banner ---------- */
+.sd-cite-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  background: #1a73e8;
+  color: #fff;
+  text-align: center;
+  padding: 8px;
+  font: 13px system-ui, sans-serif;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* ---------- Cite flash highlight ---------- */
+@keyframes sd-cite-flash-anim {
+  0%   { background: rgba(252, 211, 30, 0.75); box-shadow: 0 0 0 3px rgba(220, 160, 0, 0.55); }
+  60%  { background: rgba(252, 211, 30, 0.45); box-shadow: 0 0 0 2px rgba(220, 160, 0, 0.25); }
+  100% { background: rgba(252, 211, 30, 0.0);  box-shadow: none; }
+}
+.sd-cite-flash {
+  position: absolute;
+  border-radius: 3px;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  animation: sd-cite-flash-anim 2.8s ease-out forwards;
+  z-index: 20;
+}
+
+/* ---------- Text tool editor ---------- */
+.sd-text-editor {
+  position: fixed;
+  z-index: 22;
+  min-width: 120px;
+  min-height: 1.4em;
+  padding: 4px 6px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px dashed #1a73e8;
+  border-radius: 3px;
+  outline: none;
+  font: 16px system-ui, sans-serif;
+  pointer-events: auto;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.sd-quote-btn {
+  position: fixed;
+  z-index: 23;
+  font: 11px system-ui, sans-serif;
+  font-weight: 600;
+  background: #1a73e8;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 3px 9px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.sd-quote-btn:hover { background: #1665c9; }
+
+/* ---------- Floating tool palette ---------- */
+.sd-palette {
+  --sd-accent: #3b6fe8;
+  --sd-accent-dark: #2f5bc4;
+  position: fixed;
+  z-index: 24;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(20, 20, 30, 0.2), 0 2px 6px rgba(20, 20, 30, 0.08);
+  font: 12px system-ui, sans-serif;
+  width: 232px;
+  pointer-events: auto;
+  user-select: none;
+  overflow: hidden;
+}
+.sd-palette-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 8px 9px 14px;
+  background: #23262d;
+  color: #f2f2f3;
+  cursor: grab;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.sd-palette-header .spacer { flex: 1; }
+.sd-header-btn { color: rgba(255, 255, 255, 0.75); }
+.sd-header-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+
+.sd-palette-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #f0f0f2;
+}
+.sd-palette-row:last-child { border-bottom: none; }
+
+.sd-tool-btn {
+  width: 31px;
+  height: 29px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e4e4e7;
+  background: #f8f8f9;
+  color: #4b5563;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.sd-tool-btn:hover { background: #eef0f3; border-color: #d8d9dd; }
+.sd-tool-btn.active {
+  background: var(--sd-accent);
+  color: #fff;
+  border-color: var(--sd-accent-dark);
+  box-shadow: 0 1px 3px rgba(59, 111, 232, 0.45);
+}
+
+.sd-color-swatch {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.12s ease;
+}
+.sd-color-swatch:hover { transform: scale(1.1); }
+.sd-color-swatch.active { border-color: var(--sd-accent); box-shadow: 0 0 0 1px #fff, 0 0 0 3px rgba(59, 111, 232, 0.35); }
+
+.sd-size-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #e4e4e7;
+  border-radius: 7px;
+  background: #f8f8f9;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.sd-size-btn:hover { background: #eef0f3; }
+.sd-size-btn.active { background: rgba(59, 111, 232, 0.1); border-color: var(--sd-accent); }
+.sd-size-dot { border-radius: 50%; background: #4b5563; }
+.sd-size-btn.active .sd-size-dot { background: var(--sd-accent); }
+
+.sd-save-pill {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: #eef0f2;
+  color: #5a6069;
+}
+.sd-save-pill.dirty { background: #fde8e6; color: #c0392b; }
+.sd-save-pill.saving { background: #fef2dc; color: #a3690a; }
+.sd-save-pill.saved { background: #e2f5e8; color: #1e8449; }

@@ -1,0 +1,144 @@
+// Shared setup for sticky notes, drawing, and highlighting — used by both
+// the regular content script (content/index.ts) and our custom PDF viewer
+// page (pdf-viewer/viewer.ts, which calls this once it has finished
+// rendering the PDF's pages and text layers into the DOM). Both are just
+// "a page with a body" as far as this code is concerned.
+
+import { mountShadowRoot } from "./shadow-root";
+import { getPageKey } from "./page-key";
+import { PostItManager } from "./sticky-notes/sticky-notes";
+import { WhiteboardOverlay } from "./drawing/whiteboard-overlay";
+import { HighlightManager } from "./highlighting/highlight-manager";
+import { HighlightMode } from "./highlighting/highlight-mode";
+import { SideToolbar } from "./side-toolbar";
+import { getAuthState, onAuthStateChange } from "./auth/auth-client";
+import {
+  fetchNotes,
+  saveNotes,
+  fetchWhiteboard,
+  saveWhiteboard,
+  fetchHighlights,
+  saveHighlights,
+} from "./persistence/api-client";
+import { SaveQueue } from "./persistence/save-queue";
+import type { RuntimeMessage, PostItNote, WBData, Highlight } from "../shared/types";
+
+type PendingAction = "TOGGLE_SIDE_TOOLBAR";
+
+let dispatch: ((action: PendingAction) => void) | null = null;
+const pendingActions: PendingAction[] = [];
+
+function handleAction(action: PendingAction): void {
+  if (dispatch) dispatch(action);
+  else pendingActions.push(action); // bootstrap hasn't finished setting up yet — replay once it has
+}
+
+// Registered synchronously at module load, before any of the async setup in
+// bootstrapStickyDraw() — a popup click that arrives while we're still
+// fetching notes/whiteboard/highlights (slow network, cold-starting
+// backend, or just a page that finishes "loaded" very fast) would otherwise
+// be silently dropped since nothing was listening yet.
+chrome.runtime.onMessage.addListener((message: RuntimeMessage) => {
+  if (message.type === "TOGGLE_SIDE_TOOLBAR") {
+    handleAction(message.type);
+  }
+});
+
+export async function bootstrapStickyDraw(): Promise<void> {
+  const css = await fetch(chrome.runtime.getURL("styles/shadow.css")).then((r) => r.text());
+  mountShadowRoot(css);
+
+  // The toolbar mounts and starts responding to clicks immediately — before
+  // any of the network-bound setup below. postIts/whiteboard aren't ready
+  // yet at this point (they need the fetches below to know what to load),
+  // so a click that arrives in that window is queued and replayed the
+  // moment they exist, the same way TOGGLE_SIDE_TOOLBAR messages are queued
+  // above. Without this, opening the toolbar itself would silently wait on
+  // that same fetch — and on a cold-starting backend (Render's free tier
+  // can take tens of seconds to wake up) that made it look like the toolbar
+  // just didn't work at all on a fresh page, since there was nothing to
+  // suggest anything was still loading.
+  let postIts: PostItManager | null = null;
+  let whiteboard: WhiteboardOverlay | null = null;
+  const pendingClicks: Array<"note" | "draw"> = [];
+
+  const sideToolbar = new SideToolbar({
+    onNote: () => (postIts ? postIts.addNote() : pendingClicks.push("note")),
+    onDraw: () => (whiteboard ? whiteboard.toggle() : pendingClicks.push("draw")),
+  });
+
+  dispatch = (action) => {
+    if (action === "TOGGLE_SIDE_TOOLBAR") sideToolbar.toggle();
+  };
+  while (pendingActions.length > 0) dispatch(pendingActions.shift()!);
+
+  const pageKey = await getPageKey();
+  const auth = await getAuthState();
+
+  const [initialNotes, initialShapes, initialHighlights] = await Promise.all([
+    auth ? fetchNotes(pageKey) : Promise.resolve<PostItNote[]>([]),
+    auth ? fetchWhiteboard(pageKey) : Promise.resolve<WBData>([]),
+    auth ? fetchHighlights(pageKey) : Promise.resolve<Highlight[]>([]),
+  ]);
+
+  const notesQueue = new SaveQueue<PostItNote[]>("notes", pageKey, (notes) => saveNotes(pageKey, notes), 800, () => {});
+  postIts = new PostItManager((notes) => notesQueue.schedule(notes));
+  postIts.loadInitial(initialNotes);
+
+  // autoFlush: false — drawing is the single heaviest per-frame rendering
+  // cost on the page (especially on a long PDF), so a background save
+  // shouldn't be competing with that mid-gesture. Nothing is sent until the
+  // palette's Save button is clicked (see palette.ts / whiteboard-overlay.ts).
+  const wbQueue = new SaveQueue<WBData>(
+    "whiteboard",
+    pageKey,
+    (shapes) => saveWhiteboard(pageKey, shapes),
+    1500,
+    (state) => whiteboard?.setSaveState(state === "offline" ? "dirty" : state),
+    false,
+  );
+  whiteboard = new WhiteboardOverlay(
+    initialShapes,
+    (shapes) => wbQueue.schedule(shapes),
+    () => wbQueue.flushNow(),
+  );
+
+  for (const click of pendingClicks) {
+    if (click === "note") postIts.addNote();
+    else whiteboard.toggle();
+  }
+
+  const highlightsQueue = new SaveQueue<Highlight[]>(
+    "highlights",
+    pageKey,
+    (highlights) => saveHighlights(pageKey, highlights),
+    500,
+    () => {},
+  );
+  const highlights = new HighlightManager((data) => highlightsQueue.schedule(data));
+  highlights.loadInitial(initialHighlights);
+  // Always listening for text selections — no mode to turn on first (see
+  // highlight-mode.ts).
+  new HighlightMode((selector, color) => highlights.add(selector, color));
+
+  onAuthStateChange((state) => {
+    if (!state) return; // signed out mid-session: keep working locally, just stop persisting
+  });
+
+  const wb = whiteboard;
+  document.addEventListener("keydown", (e) => {
+    if (!wb.isActive()) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === "Escape") {
+      wb.toggle();
+    } else if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      e.preventDefault();
+      wb.undo();
+    } else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) {
+      e.preventDefault();
+      wb.redo();
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      wb.deleteSelected();
+    }
+  });
+}
