@@ -60,13 +60,14 @@ Render runbook below for a free hosted option.
 ## 4. Deploy the backend to Render (free tier)
 
 1. Push this repo to GitHub.
-2. Render dashboard → **New → PostgreSQL** → free plan → copy the *Internal
-   Database URL*.
-3. Render dashboard → **New → Web Service** → connect the repo → root
-   directory `server` → build command `npm install && npm run build` → start
-   command `npm start` → free plan.
-   (Or use `server/render.yaml` with Render's "Blueprint" deploy for both
-   resources at once.)
+2. Render dashboard → **New → Blueprint** → connect the repo. Render reads
+   `render.yaml` at the repo root and provisions the Postgres DB and web
+   service together in one shot. (Must be at the repo root — Render's
+   Blueprint feature won't find it nested inside `server/`.)
+   Alternatively, set them up individually: **New → PostgreSQL** → free plan
+   → copy the *Internal Database URL*; then **New → Web Service** → connect
+   the repo → root directory `server` → build command
+   `npm install && npm run build` → start command `npm start` → free plan.
 4. Set env vars on the web service: `DATABASE_URL` (from step 2),
    `GOOGLE_CLIENT_ID`, `JWT_SECRET` (random 32+ byte string),
    `ALLOWED_EXTENSION_IDS`, `NODE_ENV=production`.
