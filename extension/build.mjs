@@ -6,7 +6,7 @@ const watch = process.argv.includes("--watch");
 const outdir = "dist";
 
 // API base URL used by the extension at runtime. Override for prod builds with:
-//   STICKY_DRAW_API_BASE=https://your-service.onrender.com npm run build
+//   STICKY_DRAW_API_BASE=https://your-app.fly.dev npm run build
 const apiBase = process.env.STICKY_DRAW_API_BASE || "http://localhost:8787";
 
 mkdirSync(outdir, { recursive: true });

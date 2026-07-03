@@ -7,7 +7,7 @@ visit, keyed to your Google account.
 
 ```
 extension/   Chrome extension (TypeScript, esbuild, no framework)
-server/      Express + Postgres backend (deployable to Render's free tier)
+server/      Express + Postgres backend (deployable to Fly.io, DB on Neon)
 docs/        Privacy policy + Chrome Web Store listing notes
 ```
 
@@ -40,7 +40,7 @@ By default the extension talks to `http://localhost:8787` (see step 3). To
 point it at a deployed backend:
 
 ```bash
-STICKY_DRAW_API_BASE=https://your-service.onrender.com npm run build
+STICKY_DRAW_API_BASE=https://your-app.fly.dev npm run build
 ```
 
 ## 3. Run the backend locally
@@ -55,33 +55,41 @@ npm start
 ```
 
 Requires a local or remote Postgres instance for `DATABASE_URL` — see the
-Render runbook below for a free hosted option.
+Neon step below for a free hosted option that doesn't expire.
 
-## 4. Deploy the backend to Render (free tier)
+## 4. Deploy
 
-1. Push this repo to GitHub.
-2. Render dashboard → **New → Blueprint** → connect the repo. Render reads
-   `render.yaml` at the repo root and provisions the Postgres DB and web
-   service together in one shot. (Must be at the repo root — Render's
-   Blueprint feature won't find it nested inside `server/`.)
-   Alternatively, set them up individually: **New → PostgreSQL** → free plan
-   → copy the *Internal Database URL*; then **New → Web Service** → connect
-   the repo → root directory `server` → build command
-   `npm install && npm run build` → start command `npm start` → free plan.
-4. Set env vars on the web service: `DATABASE_URL` (from step 2),
-   `GOOGLE_CLIENT_ID`, `JWT_SECRET` (random 32+ byte string),
-   `ALLOWED_EXTENSION_IDS`, `NODE_ENV=production`.
-5. After first deploy, run the migration once — either add a Render one-off
-   Job running `node dist/migrate/run.js`, or connect with `psql` using
-   Render's connection string and run `server/src/migrate/001_init.sql`.
-6. Confirm `GET https://<service>.onrender.com/healthz` returns `ok`.
+**Database (Neon):**
+
+1. Create a project at [neon.tech](https://neon.tech) (free tier — pauses
+   compute when idle, but never deletes your data or expires the DB).
+2. Copy the connection string it gives you — that's your `DATABASE_URL`.
+
+**Server (Fly.io)** — deploys straight from your machine via the `flyctl`
+CLI, no GitHub App connection involved:
+
+1. Install the CLI (`brew install flyctl` or see
+   [fly.io/docs/flyctl](https://fly.io/docs/flyctl/)) and run `flyctl auth login`.
+2. From `server/`: `fly launch --no-deploy` (it detects the committed
+   `fly.toml`; decline creating a Fly Postgres, since you're using Neon).
+3. Set secrets:
+   ```bash
+   fly secrets set DATABASE_URL="<neon connection string>" \
+     GOOGLE_CLIENT_ID="<your OAuth client id>" \
+     JWT_SECRET="<random 32+ byte string>" \
+     ALLOWED_EXTENSION_IDS="<your extension id(s), comma-separated>"
+   ```
+4. `fly deploy`
+5. Run the migration once: `fly ssh console -C "node dist/migrate/run.js"`
+6. Confirm `GET https://<your-app>.fly.dev/healthz` returns `ok`.
 7. Rebuild the extension with `STICKY_DRAW_API_BASE` pointed at that URL
    (step 2) before distributing it.
 
-**Free-tier note:** Render's free web services spin down after 15 minutes of
-inactivity and take ~30-50s to cold-start on the next request. The extension
-surfaces "Unsaved"/offline state in the palette rather than failing silently,
-but expect a delay on the first save after idle time.
+**Note:** Fly's free allowance covers small apps like this one comfortably,
+and `auto_stop_machines`/`auto_start_machines` (set in `fly.toml`) scale the
+server to zero when idle and back up on the next request — similar cold-start
+tradeoff to any free-tier host, but nothing here is time-limited or gets
+deleted.
 
 ## 5. Manual test checklist
 

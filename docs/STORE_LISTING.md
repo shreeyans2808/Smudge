@@ -27,7 +27,7 @@ account so they reappear on future visits."
 3. Host `PRIVACY_POLICY.md` at a public URL and link it in the Store
    listing's privacy field and in `extension/src/options/options.html`.
 4. Build with the production API base:
-   `STICKY_DRAW_API_BASE=https://<your-render-service>.onrender.com npm run build`
+   `STICKY_DRAW_API_BASE=https://<your-app>.fly.dev npm run build`
 5. Zip the `extension/dist/` directory contents (not the folder itself) for
    upload to the Chrome Web Store Developer Dashboard.
 6. Smoke-test on a few real, diverse sites (a heavy SPA, a static blog, a news

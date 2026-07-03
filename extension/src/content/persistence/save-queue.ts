@@ -1,5 +1,5 @@
 // Debounced autosave with an offline-safe retry buffer. If a save fails
-// (network error, backend down, Render free-tier cold start), the pending
+// (network error, backend down, a scaled-to-zero Fly machine waking up), the pending
 // payload is written to chrome.storage.local as a crash-safety buffer only —
 // Postgres remains the authoritative store; this buffer is cleared the
 // moment a retry succeeds. In-progress edits are never silently dropped.

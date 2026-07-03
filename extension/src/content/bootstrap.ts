@@ -54,8 +54,8 @@ export async function bootstrapStickyDraw(): Promise<void> {
   // so a click that arrives in that window is queued and replayed the
   // moment they exist, the same way TOGGLE_SIDE_TOOLBAR messages are queued
   // above. Without this, opening the toolbar itself would silently wait on
-  // that same fetch — and on a cold-starting backend (Render's free tier
-  // can take tens of seconds to wake up) that made it look like the toolbar
+  // that same fetch — and on a cold-starting backend (a scaled-to-zero Fly
+  // machine can take a few seconds to wake up) that made it look like the toolbar
   // just didn't work at all on a fresh page, since there was nothing to
   // suggest anything was still loading.
   let postIts: PostItManager | null = null;
