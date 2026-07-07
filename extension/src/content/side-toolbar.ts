@@ -34,7 +34,12 @@ export class SideToolbar {
   constructor(cb: SideToolbarCallbacks) {
     this.el = document.createElement("div");
     this.el.className = "sd-side-toolbar";
+    // Stops clicks/mousedowns on the toolbar from also being seen by the
+    // host page's own document-level listeners — on some sites (YouTube's
+    // player shortcuts among them) those can otherwise intercept or react
+    // to interactions with our UI as if they were clicks on the page itself.
     this.el.addEventListener("mousedown", (e) => e.stopPropagation());
+    this.el.addEventListener("click", (e) => e.stopPropagation());
 
     const noteBtn = iconButton("note", "Sticky note");
     noteBtn.addEventListener("click", () => cb.onNote());

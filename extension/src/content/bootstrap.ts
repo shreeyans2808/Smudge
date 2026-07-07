@@ -33,18 +33,42 @@ function handleAction(action: PendingAction): void {
   else pendingActions.push(action); // bootstrap hasn't finished setting up yet — replay once it has
 }
 
-// Registered synchronously at module load, before any of the async setup in
-// bootstrapStickyDraw() — a popup click that arrives while we're still
-// fetching notes/whiteboard/highlights (slow network, cold-starting
-// backend, or just a page that finishes "loaded" very fast) would otherwise
-// be silently dropped since nothing was listening yet.
+// Registered synchronously at module load — cheap (just a listener), so
+// this runs on every regular page whether or not the extension is ever
+// used there. The actual heavy setup (bootstrapStickyDraw's fetches, DOM
+// mounting, keydown listeners, etc.) does NOT run until the first message
+// arrives, i.e. the user has actually clicked the extension icon for this
+// tab — see runBootstrapOnce() below. Nothing runs on a page just from
+// visiting it.
 chrome.runtime.onMessage.addListener((message: RuntimeMessage) => {
   if (message.type === "TOGGLE_SIDE_TOOLBAR") {
     handleAction(message.type);
+    runBootstrapOnce();
   }
 });
 
-export async function bootstrapStickyDraw(): Promise<void> {
+// Memoized so it's safe to call from multiple places (a TOGGLE_SIDE_TOOLBAR
+// message AND the PDF viewer's own direct call, in either order) without
+// mounting everything twice.
+let bootstrapPromise: Promise<void> | null = null;
+
+function runBootstrapOnce(autoShowToolbar = false): Promise<void> {
+  if (!bootstrapPromise) bootstrapPromise = runBootstrap(autoShowToolbar);
+  return bootstrapPromise;
+}
+
+/**
+ * Entry point for pages that should set up immediately rather than waiting
+ * for the extension icon to be clicked — currently just the PDF viewer,
+ * since navigating there is already an explicit "I want to annotate this"
+ * action. `autoShowToolbar` additionally opens the side toolbar right away
+ * instead of leaving it hidden until toggled.
+ */
+export function bootstrapStickyDraw(options?: { autoShowToolbar?: boolean }): Promise<void> {
+  return runBootstrapOnce(options?.autoShowToolbar ?? false);
+}
+
+async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
   const css = await fetch(chrome.runtime.getURL("styles/shadow.css")).then((r) => r.text());
   mountShadowRoot(css);
 
@@ -68,6 +92,10 @@ export async function bootstrapStickyDraw(): Promise<void> {
     onDraw: () => (whiteboard ? whiteboard.toggle() : pendingClicks.push("draw")),
     onToggleHighlight: () => (highlightMode ? highlightMode.toggle() : pendingClicks.push("highlight")),
   });
+  // The PDF viewer is a dedicated annotation page (navigating there is
+  // already the explicit "I want to annotate this" action), so the toolbar
+  // shouldn't require a second, redundant click on the extension icon.
+  if (autoShowToolbar) sideToolbar.toggle();
 
   dispatch = (action) => {
     if (action === "TOGGLE_SIDE_TOOLBAR") sideToolbar.toggle();

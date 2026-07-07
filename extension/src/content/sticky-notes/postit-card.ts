@@ -130,6 +130,15 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
   textarea.value = plain;
   textarea.rows = 5;
   textarea.addEventListener("mousedown", (e) => e.stopPropagation());
+  // Keyboard events bubble out through the shadow boundary by default —
+  // without this, sites with their own global keyboard shortcuts (YouTube's
+  // spacebar-to-play/pause is the classic case) still see every keystroke
+  // typed in here, and since they call preventDefault() on it, the
+  // spacebar (or whatever key they intercept) never actually reaches the
+  // textarea at all.
+  textarea.addEventListener("keydown", (e) => e.stopPropagation());
+  textarea.addEventListener("keyup", (e) => e.stopPropagation());
+  textarea.addEventListener("keypress", (e) => e.stopPropagation());
   textarea.addEventListener("input", () => {
     cb.onTextInput(note.id, joinTextAndCites(textarea.value, cites));
   });

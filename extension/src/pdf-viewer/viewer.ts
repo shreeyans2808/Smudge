@@ -170,7 +170,11 @@ async function main(): Promise<void> {
   }
 
   initSelectionStabilizer();
-  void bootstrapStickyDraw();
+  // Unlike a regular page (dormant until the extension icon is clicked —
+  // see content/index.ts), landing on this viewer is already the explicit
+  // "I want to annotate this PDF" action, so both the setup and the side
+  // toolbar itself happen immediately instead of waiting for a second click.
+  void bootstrapStickyDraw({ autoShowToolbar: true });
 }
 
 void main();

@@ -1,4 +1,9 @@
-import { bootstrapStickyDraw } from "./bootstrap";
+// Importing this registers its onMessage listener (cheap), which is what
+// actually triggers bootstrapStickyDraw() lazily on the first click of the
+// extension icon — see bootstrap.ts. Nothing here calls it directly for a
+// regular page load; only the PDF viewer (pdf-viewer/viewer.ts) does that
+// eagerly, since navigating there is already an explicit action.
+import "./bootstrap";
 import { PDF_AUTO_OPEN_KEY, PDF_BYPASS_HASH } from "../shared/types";
 import type { RuntimeMessage } from "../shared/types";
 
@@ -26,6 +31,11 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
   return undefined;
 });
 
+// The only thing this needs to do eagerly: redirect into the enhanced PDF
+// viewer when auto-open is on. Everything else (sticky notes, drawing,
+// highlighting) stays completely dormant on a regular page — including a
+// native-viewer PDF page — until the user clicks the extension icon and
+// bootstrap.ts's message listener kicks off the real setup.
 async function main(): Promise<void> {
   // The enhanced viewer's "back to original page" link navigates here with
   // this hash specifically so we DON'T immediately redirect right back into
@@ -41,12 +51,10 @@ async function main(): Promise<void> {
     if (autoOpen === true) {
       const viewerUrl = `${chrome.runtime.getURL("pdf-viewer/viewer.html")}?file=${encodeURIComponent(location.href)}`;
       location.replace(viewerUrl);
-      return;
     }
-    // Auto-open is opt-in and off by default: fall through and bootstrap as
-    // a plain overlay on Chrome's native PDF viewer instead.
+    // Auto-open is opt-in and off by default: fall through and stay dormant,
+    // same as any other page, on Chrome's native PDF viewer instead.
   }
-  void bootstrapStickyDraw();
 }
 
 void main();

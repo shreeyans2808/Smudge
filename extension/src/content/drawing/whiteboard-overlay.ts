@@ -723,12 +723,18 @@ export class WhiteboardOverlay {
     div.addEventListener("blur", () => {
       this.commitText(px, py, existing?.fontSize ?? this.size * 4, existing?.color ?? this.color);
     });
+    // Keyboard events bubble out through the shadow boundary by default —
+    // without stopping that here, sites with their own global keyboard
+    // shortcuts (YouTube's spacebar-to-play/pause is the classic case)
+    // still see every keystroke typed into this editor, and since they
+    // call preventDefault() on it, the key never actually reaches the
+    // contentEditable div at all.
+    div.addEventListener("keyup", (ev) => ev.stopPropagation());
+    div.addEventListener("keypress", (ev) => ev.stopPropagation());
     div.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
       if (ev.key === "Escape") {
         ev.preventDefault();
-        // Without this, Escape also bubbles up to the document-level
-        // listener that toggles draw mode off entirely mid-edit.
-        ev.stopPropagation();
         this.cancelTextEditor();
       }
     });
