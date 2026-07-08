@@ -723,6 +723,14 @@ export class WhiteboardOverlay {
     div.addEventListener("blur", () => {
       this.commitText(px, py, existing?.fontSize ?? this.size * 4, existing?.color ?? this.color);
     });
+    // Same reasoning as the sticky-note textarea (see postit-card.ts): a
+    // click is two separate events, and sites with a "keep focus on my own
+    // input" pattern (ChatGPT/Claude's chat box, for instance) commonly
+    // listen for click on document to refocus themselves. Without stopping
+    // it here too, clicking into this editor would focus it for an instant
+    // and immediately lose focus back to the page underneath.
+    div.addEventListener("mousedown", (e) => e.stopPropagation());
+    div.addEventListener("click", (e) => e.stopPropagation());
     // Keyboard events bubble out through the shadow boundary by default —
     // without stopping that here, sites with their own global keyboard
     // shortcuts (YouTube's spacebar-to-play/pause is the classic case)

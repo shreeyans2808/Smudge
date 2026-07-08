@@ -130,6 +130,18 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
   textarea.value = plain;
   textarea.rows = 5;
   textarea.addEventListener("mousedown", (e) => e.stopPropagation());
+  // A click is actually two separate events (mousedown, then click), each
+  // with its own independent propagation — stopping mousedown alone (above)
+  // doesn't stop click from also bubbling out separately. That gap mattered:
+  // sites with a "keep focus on my own input" pattern (ChatGPT and Claude's
+  // chat box among them) commonly listen for click on document to refocus
+  // themselves — since that wasn't blocked, clicking into this textarea
+  // would focus it for an instant and then immediately lose focus back to
+  // the page's own input, so anything typed landed there instead. That in
+  // turn explains the YouTube spacebar case too: once focus is stolen away,
+  // the keydown-stopPropagation below never runs, because keystrokes aren't
+  // targeting this textarea anymore.
+  textarea.addEventListener("click", (e) => e.stopPropagation());
   // Keyboard events bubble out through the shadow boundary by default —
   // without this, sites with their own global keyboard shortcuts (YouTube's
   // spacebar-to-play/pause is the classic case) still see every keystroke
