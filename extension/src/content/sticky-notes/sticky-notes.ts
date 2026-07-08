@@ -2,6 +2,7 @@ import { getShadowRoot } from "../shadow-root";
 import { renderPostItCard } from "./postit-card";
 import { startCitePick } from "../quoting/cite-pick";
 import { joinTextAndCites, parseNoteContent } from "../quoting/cite";
+import { contentPosToDocument, detectScrollContainer, getScrollContainer, onScrollOrResize, toContentPos } from "../scroll-container";
 import { POSTIT_COLORS } from "../../shared/types";
 import type { PostItNote } from "../../shared/types";
 
@@ -12,10 +13,33 @@ export class PostItManager {
 
   constructor(onChange: (notes: PostItNote[]) => void) {
     this.onChange = onChange;
+    detectScrollContainer();
     const root = getShadowRoot();
     this.layer = document.createElement("div");
     this.layer.id = "sd-notes-layer";
     root.appendChild(this.layer);
+
+    // Notes are positioned with plain CSS (position: absolute, page-space
+    // left/top) — normally that's all that's needed, since the browser
+    // moves them for free as the window scrolls. That falls apart on
+    // sites like ChatGPT/Claude that scroll an inner <div> instead of the
+    // window (see scroll-container.ts): our static left/top never changes,
+    // so a note just stays frozen in place while the chat scrolls
+    // underneath it. When a container is detected, this actively
+    // repositions every rendered note/pill on every scroll/resize instead
+    // of relying on the browser to do it for free.
+    onScrollOrResize(() => this.repositionAll());
+  }
+
+  private repositionAll(): void {
+    if (!getScrollContainer()) return; // normal page: native CSS positioning already has this covered
+    for (const note of this.notes) {
+      const el = this.layer.querySelector<HTMLElement>(`[data-note-id="${note.id}"]`);
+      if (!el) continue;
+      const [left, top] = contentPosToDocument(note.x, note.y);
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+    }
   }
 
   loadInitial(notes: PostItNote[]): void {
@@ -28,10 +52,11 @@ export class PostItManager {
   }
 
   addNote(): void {
+    const [x, y] = toContentPos(window.innerWidth - 260, 60);
     const note: PostItNote = {
       id: crypto.randomUUID(),
-      x: window.scrollX + window.innerWidth - 260,
-      y: window.scrollY + 60,
+      x,
+      y,
       text: "",
       color: POSTIT_COLORS[Math.floor(Math.random() * POSTIT_COLORS.length)]!,
       rotation: Math.random() * 6 - 3,
@@ -116,5 +141,9 @@ export class PostItManager {
       });
       this.layer.appendChild(el);
     }
+    // Corrects the positions render() just set (correct as page-space, but
+    // not yet aware of any detected scroll container) in the same tick —
+    // imperceptible as a separate step since nothing has painted yet.
+    this.repositionAll();
   }
 }

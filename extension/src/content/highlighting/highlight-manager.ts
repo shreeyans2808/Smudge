@@ -5,6 +5,7 @@
 
 import { getShadowRoot } from "../shadow-root";
 import { buildTextMap, findRangeInMap } from "../quoting/text-quote-selector";
+import { onScrollOrResize } from "../scroll-container";
 import type { Highlight, TextQuoteSelector } from "../../shared/types";
 
 // Trailing-edge, not just rAF-coalesced: a burst of many resize events in a
@@ -32,7 +33,6 @@ export class HighlightManager {
       window.clearTimeout(this.resizeTimer);
       this.resizeTimer = window.setTimeout(() => this.render(), RESIZE_SETTLE_MS);
     };
-    window.addEventListener("resize", scheduleRerender);
     // window "resize" only fires for actual viewport-size changes (e.g. a
     // scrollbar toggling on/off). It does NOT fire for ordinary page
     // reflow — and dragging a sticky note far enough can grow the page's
@@ -40,7 +40,12 @@ export class HighlightManager {
     // the real page content without ever firing a resize event. A
     // ResizeObserver on the actual page content catches that case too, so
     // a highlight re-syncs to its text instead of staying frozen at a now
-    // out-of-date pixel position.
+    // out-of-date pixel position. onScrollOrResize additionally covers a
+    // detected inner scroll container's own scroll (see scroll-container.ts)
+    // — getClientRects() is always accurate whenever render() actually
+    // runs, the gap was only ever that nothing told us to re-run it when
+    // that container (rather than the window) is what actually scrolled.
+    onScrollOrResize(scheduleRerender);
     new ResizeObserver(scheduleRerender).observe(document.body);
   }
 

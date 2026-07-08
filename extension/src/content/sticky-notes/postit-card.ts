@@ -2,6 +2,7 @@ import { parseNoteContent, joinTextAndCites } from "../quoting/cite";
 import { flashCite } from "../quoting/flash";
 import { startDrag } from "../drag";
 import { createIcon } from "../ui/icons";
+import { contentPosToDocument } from "../scroll-container";
 import type { PostItNote } from "../../shared/types";
 
 export type PostItCallbacks = {
@@ -32,8 +33,9 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
     const pill = document.createElement("div");
     pill.className = "postit-minimized-btn";
     pill.dataset.noteId = note.id;
-    pill.style.left = `${note.x}px`;
-    pill.style.top = `${note.y}px`;
+    const [pillLeft, pillTop] = contentPosToDocument(note.x, note.y);
+    pill.style.left = `${pillLeft}px`;
+    pill.style.top = `${pillTop}px`;
     pill.style.background = note.color;
     pill.style.zIndex = String(note.zIndex);
     const pinIcon = createIcon("note", 12);
@@ -47,8 +49,9 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
         originX: note.x,
         originY: note.y,
         onMove: (dx, dy) => {
-          pill.style.left = `${note.x + dx}px`;
-          pill.style.top = `${note.y + dy}px`;
+          const [left, top] = contentPosToDocument(note.x + dx, note.y + dy);
+          pill.style.left = `${left}px`;
+          pill.style.top = `${top}px`;
         },
         onEnd: (x, y) => cb.onDragEnd(note.id, x, y),
         onClickInstead: () => cb.onSetMinimized(note.id, false),
@@ -60,8 +63,9 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
   const card = document.createElement("div");
   card.className = "postit-card";
   card.dataset.noteId = note.id;
-  card.style.left = `${note.x}px`;
-  card.style.top = `${note.y}px`;
+  const [cardLeft, cardTop] = contentPosToDocument(note.x, note.y);
+  card.style.left = `${cardLeft}px`;
+  card.style.top = `${cardTop}px`;
   card.style.width = `${CARD_WIDTH}px`;
   card.style.background = note.color;
   card.style.zIndex = String(note.zIndex);
@@ -83,8 +87,9 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
       originY: note.y,
       clampW: CARD_WIDTH,
       onMove: (dx, dy) => {
-        card.style.left = `${note.x + dx}px`;
-        card.style.top = `${note.y + dy}px`;
+        const [left, top] = contentPosToDocument(note.x + dx, note.y + dy);
+        card.style.left = `${left}px`;
+        card.style.top = `${top}px`;
       },
       onEnd: (x, y) => cb.onDragEnd(note.id, x, y),
     });

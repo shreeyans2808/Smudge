@@ -7,6 +7,15 @@ import { LaserPointer } from "./laser";
 import { UndoRedoStack } from "./undo-redo";
 import { Palette, type Tool } from "./palette";
 import { joinTextAndCites, parseNoteContent } from "../quoting/cite";
+import {
+  detectScrollContainer,
+  effectiveScrollX,
+  effectiveScrollY,
+  getScrollContainer,
+  onScrollOrResize,
+  toContentPos,
+  contentPosToViewport,
+} from "../scroll-container";
 import { COLORS, SIZES, MAX_IMAGE_SIDE } from "../../shared/types";
 import type { WBData, WBShape, PenShape, LineShape, TextShape, ImageShape, CiteRef } from "../../shared/types";
 
@@ -72,6 +81,10 @@ export class WhiteboardOverlay {
   constructor(initialShapes: WBData, onDirty: (shapes: WBData) => void, onSaveRequested: () => void) {
     this.onDirty = onDirty;
     this.onSaveRequested = onSaveRequested;
+    // Detected proactively (not just lazily on first mouse interaction) so
+    // the committed canvas is sized against the right scrollable area from
+    // the start, rather than needing a scroll/interaction to correct it.
+    detectScrollContainer();
     const root = getShadowRoot();
     const layer = document.createElement("div");
     layer.id = "sd-canvas-layer";
@@ -121,29 +134,25 @@ export class WhiteboardOverlay {
       this.resizeTimer = window.setTimeout(() => this.resizeCommittedCanvas(), 350);
     });
     this.resizeObserver.observe(document.body);
-    window.addEventListener("resize", () => {
+    // Single handler for window resize, window scroll, AND — once
+    // scroll-container.ts detects one — an inner container's own scroll
+    // (chat-style SPAs like ChatGPT/Claude scroll a big inner <div> instead
+    // of the window, which this module detects; see its comment for why
+    // that matters everywhere page-space coordinates are used). Resizing is
+    // cheap to re-check unconditionally (both methods bail out immediately
+    // if nothing actually changed size). The repaint itself stays
+    // rAF-throttled since scroll can fire much more often than a frame.
+    onScrollOrResize(() => {
       this.resizeShapesCanvas();
       this.resizeLaserCanvas();
       this.resizeCommittedCanvas();
+      if (this.scrollScheduled) return;
+      this.scrollScheduled = true;
+      requestAnimationFrame(() => {
+        this.scrollScheduled = false;
+        this.redrawWithSelection();
+      });
     });
-    // The on-screen canvas only shows a viewport-sized window into the
-    // (off-screen, page-sized) committed bitmap, so scrolling changes what
-    // it should show even though nothing about the drawing itself changed.
-    // rAF-throttled the same way mousemove is, since scroll fires just as
-    // often — but this repaint is now O(viewport size), not O(page size),
-    // so it's cheap regardless of how long the page is.
-    window.addEventListener(
-      "scroll",
-      () => {
-        if (this.scrollScheduled) return;
-        this.scrollScheduled = true;
-        requestAnimationFrame(() => {
-          this.scrollScheduled = false;
-          this.redrawWithSelection();
-        });
-      },
-      { passive: true },
-    );
 
     this.resizeCommittedCanvas();
     this.resizeShapesCanvas();
@@ -167,16 +176,21 @@ export class WhiteboardOverlay {
     }
   }
 
-  // The off-screen bitmap: sized to the whole page, exactly like the old
-  // on-screen canvas used to be. Measured against document.body, not
+  // The off-screen bitmap: sized to the whole scrollable area, exactly like
+  // the old on-screen canvas used to be. Measured against document.body, not
   // document.documentElement: our overlay host is appended as a sibling of
   // <body> (so it survives SPA body-replacements), but that also means if we
   // measured against documentElement, our own canvas's size would feed back
   // into the very scrollHeight we're reading — a self-reinforcing resize
-  // loop that gets more visible the more overlay content exists.
+  // loop that gets more visible the more overlay content exists. When a
+  // scroll container is detected (see scroll-container.ts), its own
+  // scrollWidth/Height is what actually bounds "content space" instead —
+  // document.body on those pages is usually just one viewport tall, since
+  // it's the inner container that actually holds all the scrollable content.
   private resizeCommittedCanvas(): void {
-    const w = document.body.scrollWidth;
-    const h = document.body.scrollHeight;
+    const container = getScrollContainer();
+    const w = container ? container.scrollWidth : document.body.scrollWidth;
+    const h = container ? container.scrollHeight : document.body.scrollHeight;
     if (this.committedCanvas.width !== w || this.committedCanvas.height !== h) {
       this.committedCanvas.width = w;
       this.committedCanvas.height = h;
@@ -194,7 +208,7 @@ export class WhiteboardOverlay {
   // right place on the viewport-sized on-screen canvas.
   private inPageSpace(fn: () => void): void {
     this.ctx.save();
-    this.ctx.translate(-window.scrollX, -window.scrollY);
+    this.ctx.translate(-effectiveScrollX(), -effectiveScrollY());
     fn();
     this.ctx.restore();
   }
@@ -226,7 +240,7 @@ export class WhiteboardOverlay {
     const vw = this.shapesCanvas.width;
     const vh = this.shapesCanvas.height;
     this.ctx.clearRect(0, 0, vw, vh);
-    this.ctx.drawImage(this.committedCanvas, window.scrollX, window.scrollY, vw, vh, 0, 0, vw, vh);
+    this.ctx.drawImage(this.committedCanvas, effectiveScrollX(), effectiveScrollY(), vw, vh, 0, 0, vw, vh);
     if (this.tool !== "select" || this.selectedIds.size === 0) return;
     this.inPageSpace(() => {
       for (const s of this.undoRedo.current) {
@@ -266,8 +280,8 @@ export class WhiteboardOverlay {
     const region = this.clampToSource(this.dirty ? this.unionRect(this.dirty, rect) : rect, source);
     this.dirty = rect;
     if (region.w <= 0 || region.h <= 0) return;
-    const vx = region.x - window.scrollX;
-    const vy = region.y - window.scrollY;
+    const vx = region.x - effectiveScrollX();
+    const vy = region.y - effectiveScrollY();
     this.ctx.clearRect(vx, vy, region.w, region.h);
     this.ctx.drawImage(source, region.x, region.y, region.w, region.h, vx, vy, region.w, region.h);
   }
@@ -635,8 +649,7 @@ export class WhiteboardOverlay {
     const loaded = await this.loadAndScaleImage(file);
     if (!loaded) return;
 
-    const x = window.scrollX + Math.max(0, (window.innerWidth - loaded.w) / 2);
-    const y = window.scrollY + Math.max(0, (window.innerHeight - loaded.h) / 2);
+    const [x, y] = toContentPos(Math.max(0, (window.innerWidth - loaded.w) / 2), Math.max(0, (window.innerHeight - loaded.h) / 2));
     const shape: ImageShape = { id: crypto.randomUUID(), t: "image", x, y, w: loaded.w, h: loaded.h, src: loaded.dataUrl };
 
     ensureImageLoaded(loaded.dataUrl, () => this.redrawWithSelection());
@@ -684,8 +697,7 @@ export class WhiteboardOverlay {
   private openTextEditor(e: MouseEvent, existing?: TextShape): void {
     if (this.textEditor) return;
     const [px, py] = existing ? [existing.x, existing.y] : getPagePos(e);
-    const vx = px - window.scrollX;
-    const vy = py - window.scrollY;
+    const [vx, vy] = contentPosToViewport(px, py);
 
     this.editingTextId = existing?.id ?? null;
     // Existing cite tokens (from before the Quote button was removed) are
