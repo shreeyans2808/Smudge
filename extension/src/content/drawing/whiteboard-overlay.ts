@@ -610,13 +610,35 @@ export class WhiteboardOverlay {
       w: Math.abs(x - marquee.startX),
       h: Math.abs(y - marquee.startY),
     };
+    let hitSomething = false;
     if (rect.w > 2 || rect.h > 2) {
       for (const s of this.undoRedo.current) {
-        if (rectsIntersect(rect, getShapeBounds(s, this.ctx))) this.selectedIds.add(s.id);
+        if (rectsIntersect(rect, getShapeBounds(s, this.ctx))) {
+          this.selectedIds.add(s.id);
+          hitSomething = true;
+        }
       }
     }
     this.marquee = null;
     this.redrawWithSelection();
+
+    // A plain click (not a real marquee drag) on empty space, with nothing
+    // to select, is otherwise just swallowed — the canvas has to capture
+    // every click to support drawing/marquee-select at all, but that means
+    // the Select tool (the default the toolbar opens with) makes the whole
+    // page underneath unclickable for as long as it's open, which defeats
+    // the point of a tool that isn't actively drawing anything. Forwarding
+    // it keeps links/buttons/videos on the page clickable while idle.
+    if (rect.w <= 2 && rect.h <= 2 && !hitSomething) {
+      this.forwardClickToPage(e);
+    }
+  }
+
+  private forwardClickToPage(e: MouseEvent): void {
+    this.shapesCanvas.style.pointerEvents = "none";
+    const target = document.elementFromPoint(e.clientX, e.clientY);
+    this.shapesCanvas.style.pointerEvents = ""; // back to whatever the sd-active class says
+    (target as HTMLElement | null)?.click?.();
   }
 
   private commitMove(e: MouseEvent): void {
