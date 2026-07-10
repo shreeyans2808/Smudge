@@ -22,7 +22,13 @@ export class HighlightMode {
   }
 
   toggle(): void {
-    this.active = !this.active;
+    this.setActive(!this.active);
+  }
+
+  /** Used by the drawing palette's own Highlight tool (see whiteboard-overlay.ts), which
+   * needs to set an exact state rather than blindly toggle relative to the side toolbar's. */
+  setActive(active: boolean): void {
+    this.active = active;
     if (!this.active) this.hidePopup();
   }
 

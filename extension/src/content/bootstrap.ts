@@ -131,6 +131,10 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
     initialShapes,
     (shapes) => wbQueue.schedule(shapes),
     () => wbQueue.flushNow(),
+    // highlightMode isn't constructed until just below — safe regardless,
+    // since this callback can only actually fire once the palette exists
+    // and the user picks its Highlight tool, well after bootstrap finishes.
+    (active) => highlightMode?.setActive(active),
   );
 
   const highlightsQueue = new SaveQueue<Highlight[]>(

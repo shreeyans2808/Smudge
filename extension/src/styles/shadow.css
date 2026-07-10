@@ -32,6 +32,14 @@ button {
   width: 1px;
   height: 1px;
   pointer-events: none;
+  /* Without an explicit z-index here, this layer doesn't form its own
+     stacking context — each note's own z-index (a small per-note integer
+     tracking front-to-back order among notes) would then compete directly
+     against .sd-shapes-canvas's z-index instead of being scoped to just
+     the notes among themselves, so drawings would end up on top of notes
+     as soon as enough notes existed to push a note's z-index past the
+     canvas's. This keeps every note above every drawing, always. */
+  z-index: 6;
 }
 
 #sd-canvas-layer {

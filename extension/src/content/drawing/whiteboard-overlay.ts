@@ -78,7 +78,12 @@ export class WhiteboardOverlay {
   private moveScheduled = false;
   private scrollScheduled = false;
 
-  constructor(initialShapes: WBData, onDirty: (shapes: WBData) => void, onSaveRequested: () => void) {
+  constructor(
+    initialShapes: WBData,
+    onDirty: (shapes: WBData) => void,
+    onSaveRequested: () => void,
+    private onHighlightToolChange: (active: boolean) => void,
+  ) {
     this.onDirty = onDirty;
     this.onSaveRequested = onSaveRequested;
     // Detected proactively (not just lazily on first mouse interaction) so
@@ -318,10 +323,13 @@ export class WhiteboardOverlay {
     if (this.active) {
       this.palette = new Palette({
         onToolChange: (tool) => {
+          const wasHighlight = this.tool === "highlight";
           this.tool = tool;
           if (tool !== "select") this.selectedIds.clear();
           this.updateCursor();
           this.redrawWithSelection();
+          if (tool === "highlight" && !wasHighlight) this.onHighlightToolChange(true);
+          else if (tool !== "highlight" && wasHighlight) this.onHighlightToolChange(false);
         },
         onColorChange: (color) => (this.color = color),
         onSizeChange: (size) => {
@@ -346,14 +354,26 @@ export class WhiteboardOverlay {
       this.selectedIds.clear();
       this.moving = null;
       this.marquee = null;
+      if (this.tool === "highlight") this.onHighlightToolChange(false);
+      this.shapesCanvas.style.pointerEvents = "";
     }
   }
 
   // Eraser gets a circular cursor sized to the current brush width so you
   // can see what you're about to erase (a plain crosshair made it look like
   // nothing was happening on a blank area of the canvas). Other tools get a
-  // plain crosshair to make it clear draw mode is active.
+  // plain crosshair to make it clear draw mode is active. Highlight is its
+  // own case: it needs real page interaction to work at all (selecting
+  // text), so the canvas — which otherwise captures every pointer event
+  // while active — has to get out of the way entirely instead of just
+  // changing its cursor.
   private updateCursor(): void {
+    if (this.tool === "highlight") {
+      this.shapesCanvas.style.pointerEvents = "none";
+      this.shapesCanvas.style.cursor = "";
+      return;
+    }
+    this.shapesCanvas.style.pointerEvents = "";
     if (this.tool === "select") {
       this.shapesCanvas.style.cursor = "default";
       return;
@@ -453,6 +473,11 @@ export class WhiteboardOverlay {
       return;
     }
     if (this.tool === "laser") return; // laser only cares about move
+    // Never actually reached in practice (the canvas has pointer-events:none
+    // while this tool is active, see updateCursor()), but needed so the
+    // shape-literal branch below can still narrow to exactly the line/arrow/
+    // rect/ellipse shapes it constructs.
+    if (this.tool === "highlight") return;
     const [x, y] = getPagePos(e);
     this.drawing = true;
     this.dirty = null;

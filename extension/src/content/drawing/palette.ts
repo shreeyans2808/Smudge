@@ -3,7 +3,7 @@ import { startDrag } from "../drag";
 import { createIcon } from "../ui/icons";
 import { COLORS, SIZES } from "../../shared/types";
 
-export type Tool = "select" | "pen" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "laser";
+export type Tool = "select" | "pen" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "laser" | "highlight";
 export type SaveState = "saved" | "saving" | "dirty";
 
 const TOOL_ICONS: Record<Tool, Parameters<typeof createIcon>[0]> = {
@@ -16,6 +16,7 @@ const TOOL_ICONS: Record<Tool, Parameters<typeof createIcon>[0]> = {
   ellipse: "ellipse",
   text: "text",
   laser: "laser",
+  highlight: "highlighter",
 };
 
 const TOOL_TITLES: Record<Tool, string> = {
@@ -28,6 +29,7 @@ const TOOL_TITLES: Record<Tool, string> = {
   ellipse: "Ellipse",
   text: "Text",
   laser: "Laser pointer",
+  highlight: "Highlight text",
 };
 
 const COLOR_NAMES: Record<string, string> = {
