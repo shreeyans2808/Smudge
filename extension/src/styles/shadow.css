@@ -135,6 +135,8 @@ button {
 }
 
 /* ---------- Side toolbar (toggled by clicking the extension icon) ---------- */
+/* Same warm-ivory, fine-hairline language as the palette, not the generic
+   white-card-with-blue-hover look. */
 .sd-side-toolbar {
   position: fixed;
   top: 50%;
@@ -143,12 +145,12 @@ button {
   z-index: 25;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 14px 0 0 14px;
-  box-shadow: -6px 6px 24px rgba(20, 20, 30, 0.16), -1px 1px 4px rgba(20, 20, 30, 0.08);
-  padding: 10px 7px;
+  background: #faf8f4;
+  border: 1px solid rgba(40, 32, 20, 0.14);
+  border-right: none;
+  border-radius: 13px 0 0 13px;
+  box-shadow: -10px 10px 28px rgba(35, 28, 15, 0.14), -1px 2px 6px rgba(35, 28, 15, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  padding: 6px;
   pointer-events: auto;
   transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
@@ -161,26 +163,29 @@ button {
   align-items: center;
   gap: 4px;
   width: 58px;
-  padding: 9px 4px;
+  padding: 10px 4px;
   border: none;
   background: transparent;
-  border-radius: 9px;
-  color: #4b5563;
+  border-radius: 8px;
+  color: #5c5347;
   cursor: pointer;
   font: 10px system-ui, sans-serif;
   transition: background-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
 }
+.sd-side-btn + .sd-side-btn {
+  border-top: 1px solid rgba(40, 32, 20, 0.1);
+}
 .sd-side-btn:hover {
-  background: rgba(59, 111, 232, 0.1);
-  color: #3b6fe8;
-  transform: translateY(-1px);
+  background: rgba(36, 31, 25, 0.06);
+  color: #241f19;
 }
 .sd-side-btn:active {
-  transform: translateY(0) scale(0.96);
+  transform: scale(0.96);
 }
 .sd-side-label {
   white-space: nowrap;
   font-weight: 500;
+  letter-spacing: 0.15px;
 }
 
 /* ---------- Post-it ---------- */
@@ -344,19 +349,20 @@ button {
 }
 
 /* ---------- Floating tool palette ---------- */
-/* Deliberately not the generic AI-SaaS look (blue accent, dark gradient
-   header, heavy drop shadow floating on everything): ink black as the one
-   accent, a light header instead of a dark block, restrained shadow and
-   tighter, quieter borders throughout. */
+/* Warm stationery feel (ivory, fine hairlines, a serif label) instead of
+   the generic AI-SaaS look (blue accent, dark gradient header, heavy drop
+   shadow, cold pure-white/gray) — fitting, given the product is literally
+   about handwritten notes. Ink is warmed slightly (#1f1b16, not #000) to
+   match. */
 .sd-palette {
-  --sd-accent: #1a1a1a;
-  --sd-accent-dark: #000000;
+  --sd-accent: #241f19;
+  --sd-accent-dark: #0f0d0a;
   position: fixed;
   z-index: 24;
-  background: #fdfdfc;
-  border: 1px solid rgba(0, 0, 0, 0.09);
-  border-radius: 10px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+  background: #faf8f4;
+  border: 1px solid rgba(40, 32, 20, 0.14);
+  border-radius: 9px;
+  box-shadow: 0 14px 32px rgba(35, 28, 15, 0.14), 0 2px 6px rgba(35, 28, 15, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
   font: 12px system-ui, sans-serif;
   width: 228px;
   pointer-events: auto;
@@ -368,18 +374,18 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 8px 10px 13px;
-  background: #fdfdfc;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-  color: #1a1a1a;
+  padding: 11px 8px 10px 14px;
+  background: #faf8f4;
+  border-bottom: 1px solid rgba(40, 32, 20, 0.14);
+  color: #241f19;
   cursor: grab;
-  font-weight: 600;
-  letter-spacing: 0.1px;
+  font: italic 13px Georgia, "Times New Roman", serif;
+  letter-spacing: 0.2px;
 }
 .sd-palette-header:active { cursor: grabbing; }
 .sd-palette-header .spacer { flex: 1; }
-.sd-header-btn { color: rgba(0, 0, 0, 0.45); }
-.sd-header-btn:hover { background: rgba(0, 0, 0, 0.06); color: #1a1a1a; }
+.sd-header-btn { color: rgba(36, 31, 25, 0.4); }
+.sd-header-btn:hover { background: rgba(36, 31, 25, 0.07); color: #241f19; }
 
 .sd-palette-row {
   display: flex;
@@ -387,7 +393,7 @@ button {
   align-items: center;
   gap: 6px;
   padding: 9px 10px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  border-bottom: 1px solid rgba(40, 32, 20, 0.09);
 }
 .sd-palette-row:last-child { border-bottom: none; }
 
@@ -397,19 +403,20 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  background: #ffffff;
-  color: #55575c;
+  border: 1px solid rgba(40, 32, 20, 0.15);
+  background: #fffefc;
+  color: #5c5347;
   border-radius: 7px;
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
-.sd-tool-btn:hover { background: #f2f2f0; border-color: rgba(0, 0, 0, 0.18); }
+.sd-tool-btn:hover { background: #f1ede4; border-color: rgba(40, 32, 20, 0.25); }
 .sd-tool-btn:active { transform: scale(0.94); }
 .sd-tool-btn.active {
   background: var(--sd-accent);
-  color: #fff;
+  color: #fdfaf3;
   border-color: var(--sd-accent);
+  box-shadow: 0 2px 5px rgba(36, 31, 25, 0.3);
 }
 
 .sd-color-swatch {
@@ -417,28 +424,28 @@ button {
   height: 21px;
   border-radius: 50%;
   border: 2px solid transparent;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(40, 32, 20, 0.16);
   cursor: pointer;
   transition: transform 0.12s cubic-bezier(0.3, 1.5, 0.6, 1), border-color 0.12s ease;
 }
 .sd-color-swatch:hover { transform: scale(1.15); }
-.sd-color-swatch.active { border-color: var(--sd-accent); box-shadow: 0 0 0 1px #fff, 0 0 0 3px rgba(0, 0, 0, 0.18); }
+.sd-color-swatch.active { border-color: var(--sd-accent); box-shadow: 0 0 0 1px #faf8f4, 0 0 0 3px rgba(36, 31, 25, 0.22); }
 
 .sd-size-btn {
   width: 29px;
   height: 29px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(40, 32, 20, 0.15);
   border-radius: 7px;
-  background: #ffffff;
+  background: #fffefc;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
-.sd-size-btn:hover { background: #f2f2f0; }
-.sd-size-btn.active { background: rgba(0, 0, 0, 0.06); border-color: var(--sd-accent); }
-.sd-size-dot { border-radius: 50%; background: #55575c; }
+.sd-size-btn:hover { background: #f1ede4; }
+.sd-size-btn.active { background: rgba(36, 31, 25, 0.07); border-color: var(--sd-accent); }
+.sd-size-dot { border-radius: 50%; background: #5c5347; }
 .sd-size-btn.active .sd-size-dot { background: var(--sd-accent); }
 
 .sd-save-pill {
@@ -448,10 +455,10 @@ button {
   letter-spacing: 0.2px;
   padding: 4px 11px;
   border-radius: 20px;
-  background: #f0f0ee;
-  color: #6b6d70;
+  background: #f1ede4;
+  color: #6b6355;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
-.sd-save-pill.dirty { background: #f5ece0; color: #97591c; }
-.sd-save-pill.saving { background: #f0efe4; color: #6b6320; }
-.sd-save-pill.saved { background: #e9efe6; color: #3f6b3f; }
+.sd-save-pill.dirty { background: #f5e8da; color: #9a5a1c; }
+.sd-save-pill.saving { background: #f1ecdd; color: #7a6b1e; }
+.sd-save-pill.saved { background: #e8ede2; color: #3f6b3f; }
