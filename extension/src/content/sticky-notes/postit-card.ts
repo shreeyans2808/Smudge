@@ -3,6 +3,7 @@ import { flashCite } from "../quoting/flash";
 import { startDrag } from "../drag";
 import { createIcon } from "../ui/icons";
 import { contentPosToDocument } from "../scroll-container";
+import { attachTooltip } from "../ui/tooltip";
 import type { PostItNote } from "../../shared/types";
 
 export type PostItCallbacks = {
@@ -98,7 +99,7 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
   const quoteBtn = document.createElement("button");
   quoteBtn.className = "sd-icon-btn";
   quoteBtn.appendChild(createIcon("quote", 13));
-  quoteBtn.title = "Add a quote from this page";
+  attachTooltip(quoteBtn, "Add a quote from this page");
   quoteBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     cb.onStartCitePick(note.id);
@@ -112,7 +113,7 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
   const minBtn = document.createElement("button");
   minBtn.className = "sd-icon-btn";
   minBtn.appendChild(createIcon("minimize", 13));
-  minBtn.title = "Minimize";
+  attachTooltip(minBtn, "Minimize");
   minBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     cb.onSetMinimized(note.id, true);
@@ -122,7 +123,7 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
   const delBtn = document.createElement("button");
   delBtn.className = "sd-icon-btn";
   delBtn.appendChild(createIcon("close", 13));
-  delBtn.title = "Delete";
+  attachTooltip(delBtn, "Delete");
   delBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     cb.onDelete(note.id);

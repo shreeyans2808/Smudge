@@ -33,6 +33,16 @@ export function renderAboutPage(): string {
       h2 { font-size: 20px; margin-top: 36px; }
       ul { padding-left: 20px; }
       li { margin-bottom: 8px; }
+      .tools { list-style: none; padding: 0; margin: 16px 0 0; }
+      .tools li {
+        display: flex;
+        gap: 14px;
+        padding: 12px 0;
+        border-bottom: 1px solid #eee;
+      }
+      .tools li:last-child { border-bottom: none; }
+      .tools .tool-name { flex: 0 0 130px; font-weight: 700; color: #1c1f26; }
+      .tools .tool-desc { color: #444; }
       .cta {
         display: inline-block;
         margin-top: 26px;
@@ -63,6 +73,20 @@ export function renderAboutPage(): string {
         directly onto the page, drop in an image, or point things out with a laser
         pointer, right over the page content.
       </p>
+
+      <h2>The tools</h2>
+      <ul class="tools">
+        <li><span class="tool-name">Sticky note</span><span class="tool-desc">A draggable note anywhere on the page. Type freely, or attach a quote pulled straight from the page's own text.</span></li>
+        <li><span class="tool-name">Highlight</span><span class="tool-desc">Select any text on the page to highlight it in a color of your choice — it stays anchored to that exact passage, even if the page's layout changes later.</span></li>
+        <li><span class="tool-name">Select / Move</span><span class="tool-desc">Click a shape to select it, drag to move it, or drag on empty space to marquee-select several at once. An inserted image also gets corner handles here to resize it.</span></li>
+        <li><span class="tool-name">Pen</span><span class="tool-desc">Freehand drawing in the current color and thickness.</span></li>
+        <li><span class="tool-name">Eraser</span><span class="tool-desc">Freehand erasing, same as the pen but removing instead of adding.</span></li>
+        <li><span class="tool-name">Line / Arrow</span><span class="tool-desc">Click and drag to draw a straight line, or an arrow with a head pointing at your end point.</span></li>
+        <li><span class="tool-name">Rectangle / Ellipse</span><span class="tool-desc">Click and drag to draw a shape outline from corner to corner.</span></li>
+        <li><span class="tool-name">Text</span><span class="tool-desc">Click to place an editable text box directly on the page. Click existing text again later to edit it.</span></li>
+        <li><span class="tool-name">Laser pointer</span><span class="tool-desc">A temporary glowing trail that follows your cursor and fades out on its own — for pointing something out, not for leaving a permanent mark.</span></li>
+        <li><span class="tool-name">Insert image</span><span class="tool-desc">Drop a picture from your computer onto the page, then resize it from its corner handles.</span></li>
+      </ul>
 
       <h2>Works on PDFs too</h2>
       <p>

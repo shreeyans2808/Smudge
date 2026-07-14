@@ -9,6 +9,7 @@
 import { getShadowRoot } from "../shadow-root";
 import { encodeCurrentSelection } from "../quoting/text-quote-selector";
 import { isCitePicking } from "../quoting/cite-pick";
+import { attachTooltip } from "../ui/tooltip";
 import { HIGHLIGHT_COLORS } from "../../shared/types";
 import type { TextQuoteSelector } from "../../shared/types";
 
@@ -121,7 +122,7 @@ export class HighlightMode {
       const swatch = document.createElement("div");
       swatch.className = "sd-color-swatch";
       swatch.style.background = color;
-      swatch.title = "Highlight with this color";
+      attachTooltip(swatch, "Highlight with this color");
       swatch.addEventListener("click", () => {
         this.onHighlight(selector, color);
         this.hidePopup();

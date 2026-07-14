@@ -48,14 +48,23 @@ export function createIcon(name: IconName, size = 16): SVGSVGElement {
 
   switch (name) {
     case "select":
-      add("path", { d: "M5 3 L5 18 L9.5 14.5 L12.5 20.5 L15.5 19 L12.5 13 L18.5 13 Z", fill: "currentColor", stroke: "none" });
+      // A standard mouse-pointer-with-tail silhouette (the same shape most
+      // icon sets use for "select/move") — a recognizable cursor at small
+      // sizes, unlike a filled arbitrary blob, and drawn as an outline so
+      // it matches every other tool icon's visual language instead of
+      // being the one solid-filled shape in the set.
+      add("path", { d: "M5 3.5 L5 17.5 L8.8 14.3 L11.3 20 L13.7 18.9 L11.2 13.2 L16.5 13 Z" });
       break;
     case "pen":
       add("path", { d: "M4 20 L4 16 L15.5 4.5 a2.5 2.5 0 0 1 3.5 3.5 L7 20 Z" });
       break;
     case "eraser":
-      add("rect", { x: 5, y: 12, width: 13, height: 7, rx: 1.5, transform: "rotate(-25 11.5 15.5)" });
-      add("line", { x1: 9, y1: 3, x2: 19, y2: 13 });
+      // A chamfered block at an angle with a divider near the tip — the
+      // standard "eraser" icon convention. The previous version's diagonal
+      // line crossed the whole shape corner-to-corner, which reads more
+      // like a "forbidden" slash than an eraser's worn tip.
+      add("path", { d: "M14.5 4 L20 9.5 L11.5 18 H6 L3.5 15.5 Z" });
+      add("line", { x1: 9.3, y1: 8.8, x2: 15.2, y2: 14.7 });
       break;
     case "line":
       add("line", { x1: 4, y1: 20, x2: 20, y2: 4 });

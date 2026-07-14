@@ -22,6 +22,18 @@ import type { WBData, WBShape, PenShape, LineShape, TextShape, ImageShape, CiteR
 
 type GroupMove = { shapes: WBShape[]; others: WBShape[]; startX: number; startY: number };
 type Marquee = { startX: number; startY: number; curX: number; curY: number };
+type Corner = "nw" | "ne" | "sw" | "se";
+type ImageResize = { shape: ImageShape; corner: Corner; fixedX: number; fixedY: number; origW: number; origH: number };
+const OPPOSITE_CORNER: Record<Corner, Corner> = { nw: "se", ne: "sw", sw: "ne", se: "nw" };
+const HANDLE_SIZE = 9;
+const HANDLE_GRAB_RADIUS = 10;
+const MIN_IMAGE_SIZE = 24;
+
+function imageCornerPoint(shape: ImageShape, corner: Corner): [number, number] {
+  const x = corner === "nw" || corner === "sw" ? shape.x : shape.x + shape.w;
+  const y = corner === "nw" || corner === "ne" ? shape.y : shape.y + shape.h;
+  return [x, y];
+}
 
 export class WhiteboardOverlay {
   private shapesCanvas: HTMLCanvasElement;
@@ -66,6 +78,7 @@ export class WhiteboardOverlay {
   private live: PenShape | LineShape | null = null;
   private drawing = false;
   private moving: GroupMove | null = null;
+  private resizing: ImageResize | null = null;
   private marquee: Marquee | null = null;
   private selectedIds = new Set<string>();
   private textEditor: HTMLElement | null = null;
@@ -253,6 +266,52 @@ export class WhiteboardOverlay {
         if (this.selectedIds.has(s.id)) this.drawOutline(getShapeBounds(s, this.ctx));
       }
     });
+    // A single selected image also gets corner handles to resize it by —
+    // only makes sense for one at a time, and only for images (other shape
+    // types are resized by just redrawing them at a different size/position
+    // via pen/line/etc., not a fixed-aspect drag handle).
+    if (this.selectedIds.size === 1) {
+      const only = this.undoRedo.current.find((s) => this.selectedIds.has(s.id));
+      if (only?.t === "image") this.inPageSpace(() => this.drawImageHandles(only));
+    }
+  }
+
+  private drawImageHandles(shape: ImageShape): void {
+    this.ctx.save();
+    this.ctx.fillStyle = "#ffffff";
+    this.ctx.strokeStyle = "#1a1a1a";
+    this.ctx.lineWidth = 1.5;
+    for (const corner of ["nw", "ne", "sw", "se"] as const) {
+      const [cx, cy] = imageCornerPoint(shape, corner);
+      this.ctx.beginPath();
+      this.ctx.rect(cx - HANDLE_SIZE / 2, cy - HANDLE_SIZE / 2, HANDLE_SIZE, HANDLE_SIZE);
+      this.ctx.fill();
+      this.ctx.stroke();
+    }
+    this.ctx.restore();
+  }
+
+  private hitImageHandle(shape: ImageShape, x: number, y: number): Corner | null {
+    for (const corner of ["nw", "ne", "sw", "se"] as const) {
+      const [cx, cy] = imageCornerPoint(shape, corner);
+      if (Math.hypot(x - cx, y - cy) <= HANDLE_GRAB_RADIUS) return corner;
+    }
+    return null;
+  }
+
+  // Shared by the live preview (onMove) and the committed result (onUp) so
+  // they can never disagree. Resizing is proportional (the aspect ratio
+  // from when the drag started is preserved) — dragging a corner scales by
+  // whichever axis moved more, same as most image editors' corner handles.
+  private computeResizedImage(r: ImageResize, x: number, y: number): ImageShape {
+    const rawW = Math.max(1, Math.abs(x - r.fixedX));
+    const rawH = Math.max(1, Math.abs(y - r.fixedY));
+    const scale = Math.abs(rawW - r.origW) > Math.abs(rawH - r.origH) ? rawW / r.origW : rawH / r.origH;
+    const w = Math.max(MIN_IMAGE_SIZE, r.origW * scale);
+    const h = Math.max(MIN_IMAGE_SIZE, r.origH * scale);
+    const x2 = r.corner === "ne" || r.corner === "se" ? r.fixedX : r.fixedX - w;
+    const y2 = r.corner === "sw" || r.corner === "se" ? r.fixedY : r.fixedY - h;
+    return { ...r.shape, x: x2, y: y2, w, h };
   }
 
   private unionRect(a: Rect, b: Rect): Rect {
@@ -460,6 +519,23 @@ export class WhiteboardOverlay {
 
     if (this.tool === "select") {
       const [x, y] = getPagePos(e);
+
+      if (this.selectedIds.size === 1) {
+        const only = this.undoRedo.current.find((s) => this.selectedIds.has(s.id));
+        const corner = only?.t === "image" ? this.hitImageHandle(only, x, y) : null;
+        if (only?.t === "image" && corner) {
+          const [fx, fy] = imageCornerPoint(only, OPPOSITE_CORNER[corner]);
+          this.resizing = { shape: only, corner, fixedX: fx, fixedY: fy, origW: only.w, origH: only.h };
+          const others = this.undoRedo.current.filter((s) => s.id !== only.id);
+          this.othersCache = document.createElement("canvas");
+          this.othersCache.width = this.committedCanvas.width;
+          this.othersCache.height = this.committedCanvas.height;
+          drawAllShapes(this.othersCache.getContext("2d")!, others, this.othersCache.width, this.othersCache.height);
+          this.dirty = null;
+          return;
+        }
+      }
+
       const hit = hitTestShape(this.undoRedo.current, x, y, this.ctx);
       if (hit) {
         if (e.shiftKey) {
@@ -539,6 +615,25 @@ export class WhiteboardOverlay {
     // the old frame behind.
     const REGION_MARGIN = 28;
 
+    if (this.resizing) {
+      const r = this.resizing;
+      const [x, y] = getPagePos(e);
+      const preview = this.computeResizedImage(r, x, y);
+      const region = {
+        x: preview.x - REGION_MARGIN,
+        y: preview.y - REGION_MARGIN,
+        w: preview.w + REGION_MARGIN * 2,
+        h: preview.h + REGION_MARGIN * 2,
+      };
+      this.paintRegion(region, this.othersCache ?? this.committedCanvas);
+      this.inPageSpace(() => {
+        drawShape(this.ctx, preview);
+        this.drawOutline(getShapeBounds(preview, this.ctx));
+        this.drawImageHandles(preview);
+      });
+      return;
+    }
+
     if (this.marquee) {
       const [x, y] = getPagePos(e);
       this.marquee.curX = x;
@@ -613,6 +708,10 @@ export class WhiteboardOverlay {
   }
 
   private onUp(e: MouseEvent): void {
+    if (this.resizing) {
+      this.commitResize(e);
+      return;
+    }
     if (this.marquee) {
       this.commitMarquee(e);
       return;
@@ -631,6 +730,10 @@ export class WhiteboardOverlay {
   }
 
   private onLeave(e: MouseEvent): void {
+    if (this.resizing) {
+      this.commitResize(e);
+      return;
+    }
     if (this.marquee) {
       this.commitMarquee(e);
       return;
@@ -644,6 +747,15 @@ export class WhiteboardOverlay {
       this.live = null;
     }
     this.drawing = false;
+  }
+
+  private commitResize(e: MouseEvent): void {
+    const r = this.resizing;
+    if (!r) return;
+    const [x, y] = getPagePos(e);
+    this.resizing = null;
+    this.othersCache = null;
+    this.undoRedo.replaceShape(r.shape.id, this.computeResizedImage(r, x, y));
   }
 
   private commitMarquee(e: MouseEvent): void {
@@ -750,7 +862,15 @@ export class WhiteboardOverlay {
             return;
           }
           ctx.drawImage(img, 0, 0, w, h);
-          resolve({ dataUrl: canvas.toDataURL("image/jpeg", 0.85), w, h });
+          // JPEG has no alpha channel — any transparent pixels get
+          // flattened to solid black once encoded, which is exactly the
+          // "PNG shows up with a black background" bug. Only genuinely
+          // opaque source formats (regular photos) actually benefit from
+          // JPEG's smaller size; anything that can carry real transparency
+          // is re-encoded as PNG instead so it's preserved.
+          const keepsTransparency = /^image\/(png|gif|webp|svg\+xml|bmp|x-icon)$/.test(file.type);
+          const dataUrl = keepsTransparency ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.85);
+          resolve({ dataUrl, w, h });
         };
         img.onerror = () => resolve(null);
         img.src = reader.result as string;

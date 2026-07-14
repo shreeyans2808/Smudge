@@ -1,6 +1,7 @@
 import { getShadowRoot } from "../shadow-root";
 import { startDrag } from "../drag";
 import { createIcon } from "../ui/icons";
+import { attachTooltip } from "../ui/tooltip";
 import { COLORS, SIZES } from "../../shared/types";
 
 export type Tool = "select" | "pen" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "laser" | "highlight";
@@ -65,7 +66,7 @@ export type PaletteCallbacks = {
 function iconButton(iconName: Parameters<typeof createIcon>[0], title: string, className = "sd-tool-btn"): HTMLButtonElement {
   const btn = document.createElement("button");
   btn.className = className;
-  btn.title = title;
+  attachTooltip(btn, title);
   btn.appendChild(createIcon(iconName, 15));
   return btn;
 }
@@ -139,7 +140,7 @@ export class Palette {
       swatch.className = "sd-color-swatch";
       swatch.style.background = color;
       swatch.style.outline = color === "#ffffff" ? "1px solid #ccc" : "none";
-      swatch.title = COLOR_NAMES[color] ?? color;
+      attachTooltip(swatch, COLOR_NAMES[color] ?? color);
       swatch.addEventListener("click", () => this.setColor(color));
       colorRow.appendChild(swatch);
       this.colorSwatches.set(color, swatch);
@@ -151,7 +152,7 @@ export class Palette {
     for (const size of SIZES) {
       const btn = document.createElement("button");
       btn.className = "sd-size-btn";
-      btn.title = `${SIZE_LABELS[size] ?? "Size"} (${size}px)`;
+      attachTooltip(btn, `${SIZE_LABELS[size] ?? "Size"} (${size}px)`);
       const dot = document.createElement("div");
       dot.className = "sd-size-dot";
       const d = Math.min(size, 16);
