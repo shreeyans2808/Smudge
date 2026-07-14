@@ -74,6 +74,22 @@ export function renderAboutPage(): string {
         pointer, right over the page content.
       </p>
 
+      <h2>How it works</h2>
+      <p>
+        Nothing runs on a page just from visiting it. Click the Smudge icon in
+        Chrome's toolbar and a small panel slides in from the right edge of the
+        page with two buttons: Sticky note and Draw. Sticky note drops a new note
+        immediately; Draw opens the full tool palette (pen, shapes, text, laser,
+        highlight, and more — see below). Click the icon again to hide the panel;
+        it stays hidden on a fresh visit until you click it again.
+      </p>
+      <p>
+        Whatever you create is tied to that specific page (its URL, not the whole
+        site), so returning to it later — even in a different browser session on a
+        different computer, once you're signed in — shows the same notes,
+        drawings, and highlights exactly where you left them.
+      </p>
+
       <h2>The tools</h2>
       <ul class="tools">
         <li><span class="tool-name">Sticky note</span><span class="tool-desc">A draggable note anywhere on the page. Type freely, or attach a quote pulled straight from the page's own text.</span></li>
@@ -88,19 +104,46 @@ export function renderAboutPage(): string {
         <li><span class="tool-name">Insert image</span><span class="tool-desc">Drop a picture from your computer onto the page, then resize it from its corner handles.</span></li>
       </ul>
 
-      <h2>Works on PDFs too</h2>
+      <h2>On regular webpages</h2>
       <p>
-        PDFs get their own enhanced viewer with real text selection, so quoting and
-        highlighting work exactly like they do on a regular website, not just a
-        flattened image you can't interact with.
+        Everything is drawn on an overlay layered on top of the page, not injected
+        into the page's own content — safe on sites that constantly re-render
+        themselves (React, Vue, and similar frameworks) without wiping out or
+        duplicating what you've drawn. On sites that scroll an inner panel instead
+        of the whole page — a chat app's message list, for instance — Smudge
+        detects that and keeps your notes and drawings moving with the content
+        that's actually scrolling, not the page underneath it.
+      </p>
+
+      <h2>On PDFs</h2>
+      <p>
+        PDFs work in one of two ways, depending on which viewer you're using:
+      </p>
+      <p>
+        <strong>Chrome's own PDF viewer</strong> (what you get by default) lets
+        Smudge overlay sticky notes and drawings on top like any other page, but
+        <strong> quoting and highlighting can't work there</strong> — Chrome seals
+        a PDF's actual text inside the viewer in a way no extension is allowed to
+        read.
+      </p>
+      <p>
+        <strong>Smudge's own enhanced viewer</strong> renders the PDF as a real,
+        interactive page instead of Chrome's sealed embed, with genuinely
+        selectable text — so quoting and highlighting work exactly like they do on
+        an ordinary website, in addition to notes and drawing. Open it from the
+        extension popup's "Open enhanced PDF viewer" button, or turn on "always
+        open PDFs in the enhanced viewer" in Smudge's settings to skip that step
+        automatically going forward.
       </p>
 
       <h2>Saved to your account</h2>
       <p>
-        Sign in with your Google account and everything you create is saved
-        automatically. Come back to the same page later, on the same computer or a
-        different one, and your notes, highlights, and drawings are exactly where
-        you left them.
+        Sign in with your Google account and everything you create is saved to
+        Smudge's server automatically as you go — a note, a drawing, a highlight —
+        each debounced briefly so rapid edits (typing, drawing) don't spam the
+        network. If you're signed out, everything still works for that browsing
+        session, it's just never sent anywhere and won't be there next time you
+        visit.
       </p>
 
       <h2>Privacy</h2>
