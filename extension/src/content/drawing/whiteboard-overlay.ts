@@ -294,7 +294,7 @@ export class WhiteboardOverlay {
 
   private drawOutline(b: Rect): void {
     this.ctx.save();
-    this.ctx.strokeStyle = "#1a73e8";
+    this.ctx.strokeStyle = "#1a1a1a";
     this.ctx.lineWidth = 1.5;
     this.ctx.setLineDash([5, 3]);
     this.ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
@@ -309,8 +309,8 @@ export class WhiteboardOverlay {
     const w = Math.abs(curX - startX);
     const h = Math.abs(curY - startY);
     this.ctx.save();
-    this.ctx.fillStyle = "rgba(26, 115, 232, 0.08)";
-    this.ctx.strokeStyle = "#1a73e8";
+    this.ctx.fillStyle = "rgba(26, 26, 26, 0.07)";
+    this.ctx.strokeStyle = "#1a1a1a";
     this.ctx.lineWidth = 1;
     this.ctx.setLineDash([4, 3]);
     this.ctx.fillRect(x, y, w, h);

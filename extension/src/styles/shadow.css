@@ -333,7 +333,7 @@ button {
   min-height: 1.4em;
   padding: 4px 6px;
   background: rgba(255, 255, 255, 0.95);
-  border: 1px dashed #1a73e8;
+  border: 1px dashed #1a1a1a;
   border-radius: 3px;
   outline: none;
   font: 16px system-ui, sans-serif;
@@ -344,37 +344,42 @@ button {
 }
 
 /* ---------- Floating tool palette ---------- */
+/* Deliberately not the generic AI-SaaS look (blue accent, dark gradient
+   header, heavy drop shadow floating on everything): ink black as the one
+   accent, a light header instead of a dark block, restrained shadow and
+   tighter, quieter borders throughout. */
 .sd-palette {
-  --sd-accent: #3b6fe8;
-  --sd-accent-dark: #2f5bc4;
+  --sd-accent: #1a1a1a;
+  --sd-accent-dark: #000000;
   position: fixed;
   z-index: 24;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 14px;
-  box-shadow: 0 16px 36px rgba(20, 20, 30, 0.22), 0 3px 8px rgba(20, 20, 30, 0.1);
+  background: #fdfdfc;
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
   font: 12px system-ui, sans-serif;
-  width: 232px;
+  width: 228px;
   pointer-events: auto;
   user-select: none;
   overflow: hidden;
-  animation: sd-pop-in 0.15s cubic-bezier(0.2, 0.8, 0.4, 1);
+  animation: sd-pop-in 0.12s ease;
 }
 .sd-palette-header {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 8px 10px 14px;
-  background: linear-gradient(165deg, #2a2d35, #1e2126);
-  color: #f2f2f3;
+  padding: 10px 8px 10px 13px;
+  background: #fdfdfc;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  color: #1a1a1a;
   cursor: grab;
   font-weight: 600;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.1px;
 }
 .sd-palette-header:active { cursor: grabbing; }
 .sd-palette-header .spacer { flex: 1; }
-.sd-header-btn { color: rgba(255, 255, 255, 0.75); }
-.sd-header-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.sd-header-btn { color: rgba(0, 0, 0, 0.45); }
+.sd-header-btn:hover { background: rgba(0, 0, 0, 0.06); color: #1a1a1a; }
 
 .sd-palette-row {
   display: flex;
@@ -382,7 +387,7 @@ button {
   align-items: center;
   gap: 6px;
   padding: 9px 10px;
-  border-bottom: 1px solid #f0f0f2;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
 }
 .sd-palette-row:last-child { border-bottom: none; }
 
@@ -392,20 +397,19 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #e4e4e7;
-  background: #f8f8f9;
-  color: #4b5563;
-  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #ffffff;
+  color: #55575c;
+  border-radius: 7px;
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
-.sd-tool-btn:hover { background: #eef0f3; border-color: #d8d9dd; }
+.sd-tool-btn:hover { background: #f2f2f0; border-color: rgba(0, 0, 0, 0.18); }
 .sd-tool-btn:active { transform: scale(0.94); }
 .sd-tool-btn.active {
   background: var(--sd-accent);
   color: #fff;
-  border-color: var(--sd-accent-dark);
-  box-shadow: 0 2px 6px rgba(59, 111, 232, 0.4);
+  border-color: var(--sd-accent);
 }
 
 .sd-color-swatch {
@@ -418,23 +422,23 @@ button {
   transition: transform 0.12s cubic-bezier(0.3, 1.5, 0.6, 1), border-color 0.12s ease;
 }
 .sd-color-swatch:hover { transform: scale(1.15); }
-.sd-color-swatch.active { border-color: var(--sd-accent); box-shadow: 0 0 0 1px #fff, 0 0 0 3px rgba(59, 111, 232, 0.35); }
+.sd-color-swatch.active { border-color: var(--sd-accent); box-shadow: 0 0 0 1px #fff, 0 0 0 3px rgba(0, 0, 0, 0.18); }
 
 .sd-size-btn {
   width: 29px;
   height: 29px;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
-  background: #f8f8f9;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 7px;
+  background: #ffffff;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
-.sd-size-btn:hover { background: #eef0f3; }
-.sd-size-btn.active { background: rgba(59, 111, 232, 0.1); border-color: var(--sd-accent); }
-.sd-size-dot { border-radius: 50%; background: #4b5563; }
+.sd-size-btn:hover { background: #f2f2f0; }
+.sd-size-btn.active { background: rgba(0, 0, 0, 0.06); border-color: var(--sd-accent); }
+.sd-size-dot { border-radius: 50%; background: #55575c; }
 .sd-size-btn.active .sd-size-dot { background: var(--sd-accent); }
 
 .sd-save-pill {
@@ -444,10 +448,10 @@ button {
   letter-spacing: 0.2px;
   padding: 4px 11px;
   border-radius: 20px;
-  background: #eef0f2;
-  color: #5a6069;
+  background: #f0f0ee;
+  color: #6b6d70;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
-.sd-save-pill.dirty { background: #fde8e6; color: #c0392b; }
-.sd-save-pill.saving { background: #fef2dc; color: #a3690a; }
-.sd-save-pill.saved { background: #e2f5e8; color: #1e8449; }
+.sd-save-pill.dirty { background: #f5ece0; color: #97591c; }
+.sd-save-pill.saving { background: #f0efe4; color: #6b6320; }
+.sd-save-pill.saved { background: #e9efe6; color: #3f6b3f; }
