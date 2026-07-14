@@ -11,6 +11,7 @@ import {
   detectScrollContainer,
   effectiveScrollX,
   effectiveScrollY,
+  findScrollableAncestor,
   getScrollContainer,
   onScrollOrResize,
   toContentPos,
@@ -412,9 +413,29 @@ export class WhiteboardOverlay {
     this.shapesCanvas.addEventListener("mousemove", (e) => this.scheduleMove(e));
     window.addEventListener("mouseup", (e) => this.onUp(e));
     this.shapesCanvas.addEventListener("mouseleave", (e) => this.onLeave(e));
-    this.shapesCanvas.addEventListener("wheel", (e) => {
-      window.scrollBy(e.deltaX, e.deltaY);
-    });
+    this.shapesCanvas.addEventListener(
+      "wheel",
+      (e) => {
+        // The canvas covers the full viewport and captures every wheel
+        // event while active, so without this it always scrolled the
+        // window — completely ignoring whatever's actually under the
+        // cursor. On any page with its own inner scrolling region (a chat
+        // pane, a sidebar — very common on SPAs), that meant scrolling over
+        // that region did nothing to it and moved the whole page instead.
+        // Finding the real element under the cursor (canvas briefly out of
+        // the way, same trick as forwardClickToPage) and scrolling its
+        // nearest scrollable ancestor instead fixes that generally, not
+        // just for the one primary container scroll-container.ts detects.
+        e.preventDefault();
+        this.shapesCanvas.style.pointerEvents = "none";
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        this.shapesCanvas.style.pointerEvents = "";
+        const scrollEl = findScrollableAncestor(target);
+        if (scrollEl) scrollEl.scrollBy(e.deltaX, e.deltaY);
+        else window.scrollBy(e.deltaX, e.deltaY);
+      },
+      { passive: false },
+    );
   }
 
   private onDown(e: MouseEvent): void {

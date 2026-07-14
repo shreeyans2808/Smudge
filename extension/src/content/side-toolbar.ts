@@ -12,7 +12,6 @@ import { createIcon } from "./ui/icons";
 export type SideToolbarCallbacks = {
   onNote: () => void;
   onDraw: () => void;
-  onToggleHighlight: () => void;
 };
 
 function iconButton(iconName: Parameters<typeof createIcon>[0], title: string): HTMLButtonElement {
@@ -48,13 +47,6 @@ export class SideToolbar {
     const drawBtn = iconButton("draw", "Draw");
     drawBtn.addEventListener("click", () => cb.onDraw());
     this.el.appendChild(drawBtn);
-
-    const highlightBtn = iconButton("highlighter", "Highlight");
-    highlightBtn.addEventListener("click", () => {
-      highlightBtn.classList.toggle("sd-side-btn-active");
-      cb.onToggleHighlight();
-    });
-    this.el.appendChild(highlightBtn);
 
     getShadowRoot().appendChild(this.el);
   }

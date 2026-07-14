@@ -85,12 +85,11 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
   let postIts: PostItManager | null = null;
   let whiteboard: WhiteboardOverlay | null = null;
   let highlightMode: HighlightMode | null = null;
-  const pendingClicks: Array<"note" | "draw" | "highlight"> = [];
+  const pendingClicks: Array<"note" | "draw"> = [];
 
   const sideToolbar = new SideToolbar({
     onNote: () => (postIts ? postIts.addNote() : pendingClicks.push("note")),
     onDraw: () => (whiteboard ? whiteboard.toggle() : pendingClicks.push("draw")),
-    onToggleHighlight: () => (highlightMode ? highlightMode.toggle() : pendingClicks.push("highlight")),
   });
   // The PDF viewer is a dedicated annotation page (navigating there is
   // already the explicit "I want to annotate this" action), so the toolbar
@@ -150,8 +149,7 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
 
   for (const click of pendingClicks) {
     if (click === "note") postIts.addNote();
-    else if (click === "draw") whiteboard.toggle();
-    else highlightMode.toggle();
+    else whiteboard.toggle();
   }
 
   onAuthStateChange((state) => {

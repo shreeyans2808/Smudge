@@ -12,6 +12,42 @@ import { isCitePicking } from "../quoting/cite-pick";
 import { HIGHLIGHT_COLORS } from "../../shared/types";
 import type { TextQuoteSelector } from "../../shared/types";
 
+// Some sites show their own floating UI on a text selection too — ChatGPT's
+// "reply to this" button is the obvious example — positioned the same way
+// ours is, just above the selection, which collides with our own popup if
+// nothing accounts for it. There's no way to know about a specific site's
+// markup in advance, so this looks for a small floating element sitting
+// near the selection that clearly isn't ours and isn't the selected text's
+// own container, and treats it as something to avoid overlapping.
+function findForeignPopupNear(selectionRect: DOMRect): DOMRect | null {
+  const sel = window.getSelection();
+  const anchorNode = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).commonAncestorContainer : null;
+  const cx = selectionRect.left + selectionRect.width / 2;
+  const probeY = Math.max(0, selectionRect.top - 12);
+  const points: Array<[number, number]> = [
+    [cx, probeY],
+    [Math.max(0, cx - 40), probeY],
+    [cx + 40, probeY],
+  ];
+  for (const [x, y] of points) {
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (el === document.documentElement || el === document.body) continue;
+      if (el.closest("#smudge-host")) continue; // never treat our own UI as "foreign"
+      if (anchorNode && el.contains(anchorNode)) continue; // the selected text's own container(s)
+      const style = getComputedStyle(el);
+      if (style.position !== "fixed" && style.position !== "absolute") continue;
+      if (Number.isNaN(parseInt(style.zIndex, 10))) continue;
+      const rect = el.getBoundingClientRect();
+      // Roughly toolbar/button-sized — wide enough to skip huge page
+      // sections that happen to be position:fixed (sticky headers, etc.)
+      // while still catching an actual floating popup/toolbar.
+      if (rect.width < 16 || rect.width > 480 || rect.height < 16 || rect.height > 160) continue;
+      return rect;
+    }
+  }
+  return null;
+}
+
 export class HighlightMode {
   private popupEl: HTMLElement | null = null;
   private active = false;
@@ -45,7 +81,11 @@ export class HighlightMode {
     // Don't compete with the Quote flow's own selection listener while a
     // citation pick is in progress.
     if (isCitePicking()) return;
-    // Defer so window.getSelection() reflects the selection that just finished.
+    // Deferred longer than a single tick: besides window.getSelection()
+    // needing at least one tick to reflect the selection that just
+    // finished, some sites show their own floating UI on the same
+    // selection (see findForeignPopupNear) — waiting a little longer gives
+    // that a chance to actually render before we decide where ours goes.
     setTimeout(() => {
       const selector = encodeCurrentSelection();
       if (!selector || !selector.exact.trim()) {
@@ -53,7 +93,7 @@ export class HighlightMode {
         return;
       }
       this.showPopup(selector);
-    }, 0);
+    }, 80);
   }
 
   private showPopup(selector: TextQuoteSelector): void {
@@ -65,8 +105,16 @@ export class HighlightMode {
 
     const popup = document.createElement("div");
     popup.className = "sd-highlight-popup";
+
+    let top = Math.max(4, rect.top - 42);
+    // If the host page put its own floating UI right where we'd otherwise
+    // land, stack ours above that instead of overlapping it.
+    const foreign = findForeignPopupNear(rect);
+    if (foreign && foreign.top < rect.top && foreign.bottom > top) {
+      top = Math.max(4, foreign.top - 42);
+    }
     popup.style.left = `${rect.left + rect.width / 2}px`;
-    popup.style.top = `${Math.max(4, rect.top - 42)}px`;
+    popup.style.top = `${top}px`;
     popup.addEventListener("mousedown", (e) => e.stopPropagation());
 
     for (const color of HIGHLIGHT_COLORS) {

@@ -22,6 +22,22 @@ function isScrollable(el: Element): boolean {
   );
 }
 
+/**
+ * Walks up from `el` to find its nearest actually-scrollable ancestor —
+ * unlike the single cached container above (one detected "main" scroll
+ * area for the whole page), this answers "what should scrolling right
+ * here, right now, actually move" for an arbitrary point, which can be a
+ * different, more-nested scrollable region (a chat pane inside a sidebar
+ * inside a scrolling page, for instance).
+ */
+export function findScrollableAncestor(el: Element | null): HTMLElement | null {
+  while (el && el !== document.body && el !== document.documentElement) {
+    if (isScrollable(el)) return el as HTMLElement;
+    el = el.parentElement;
+  }
+  return null;
+}
+
 function pageActuallyScrolls(): boolean {
   const root = document.scrollingElement || document.documentElement;
   return root.scrollHeight > root.clientHeight + 4;
