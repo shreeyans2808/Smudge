@@ -482,3 +482,40 @@ button {
 .sd-save-pill.dirty { background: #f5e8da; color: #9a5a1c; }
 .sd-save-pill.saving { background: #f1ecdd; color: #7a6b1e; }
 .sd-save-pill.saved { background: #e8ede2; color: #3f6b3f; }
+
+.sd-session-banner {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #241f19;
+  color: #faf8f4;
+  font: 13px system-ui, sans-serif;
+  font-weight: 500;
+  padding: 10px 12px 10px 16px;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  animation: sd-pop-in 0.15s cubic-bezier(0.2, 0.8, 0.4, 1);
+}
+.sd-session-banner-btn {
+  background: #faf8f4;
+  color: #241f19;
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+.sd-session-banner-btn:hover { background: #fff; }
+.sd-session-banner-dismiss {
+  color: rgba(250, 248, 244, 0.55);
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px;
+  cursor: pointer;
+}
+.sd-session-banner-dismiss:hover { color: #faf8f4; }

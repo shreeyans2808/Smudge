@@ -72,6 +72,15 @@ async function apiRequest(method: "GET" | "PUT", path: string, body?: unknown): 
   } catch {
     // no/invalid JSON body — leave data as null
   }
+  // A 401 here means the stored session token is no longer valid (expired,
+  // or signed by a rotated JWT_SECRET) — every save was silently failing
+  // while the popup still showed "signed in" from stale cached state. Clear
+  // it so that's no longer a lie: the popup goes back to "not signed in" and
+  // content scripts (via onAuthStateChange, see auth-client.ts) find out
+  // right away instead of only on next page load.
+  if (res.status === 401 && state) {
+    await chrome.storage.local.remove("authState");
+  }
   return { ok: res.ok, status: res.status, data };
 }
 

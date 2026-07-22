@@ -12,6 +12,7 @@ import { HighlightManager } from "./highlighting/highlight-manager";
 import { HighlightMode } from "./highlighting/highlight-mode";
 import { SideToolbar } from "./side-toolbar";
 import { getAuthState, onAuthStateChange } from "./auth/auth-client";
+import { showSessionExpiredBanner, hideSessionExpiredBanner } from "./ui/session-banner";
 import {
   fetchNotes,
   saveNotes,
@@ -153,7 +154,17 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
   }
 
   onAuthStateChange((state) => {
-    if (!state) return; // signed out mid-session: keep working locally, just stop persisting
+    if (!state) {
+      // Signed out mid-session (explicitly, or because the background
+      // service worker detected an expired/invalid session token on a save
+      // and cleared it — see service-worker.ts) — keep working locally, just
+      // stop persisting, and say so instead of failing silently.
+      showSessionExpiredBanner(() => {
+        chrome.runtime.sendMessage({ type: "AUTH_SIGN_IN" });
+      });
+      return;
+    }
+    hideSessionExpiredBanner();
   });
 
   const wb = whiteboard;
