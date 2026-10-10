@@ -6,11 +6,13 @@
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsc --noEmit && node --test --test-concurrency=1 tests/e2e.test.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.280",
     "esbuild": "^0.24.0",
+    "playwright": "^1.64.0",
     "typescript": "^5.6.0"
   },
   "dependencies": {

@@ -87,7 +87,7 @@ signoutBtn.addEventListener("click", async () => {
 deleteBtn.addEventListener("click", async () => {
   if (!confirm("Delete all your saved sticky notes and drawings across every page? This cannot be undone.")) return;
   await sendToBackground({ type: "DELETE_MY_DATA" });
-  render(null);
+  await refresh();
 });
 
 optionsLink.addEventListener("click", (e) => {

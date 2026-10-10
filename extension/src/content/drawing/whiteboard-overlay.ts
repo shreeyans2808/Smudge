@@ -1,27 +1,33 @@
 import { getShadowRoot } from "../shadow-root";
-import { getPagePos, getViewPos } from "./coords";
+import { getViewPos } from "./coords";
 import { drawAllShapes, drawPenSegment, drawShape, translateShape } from "./shapes";
 import { hitTestShape, getShapeBounds, rectsIntersect, type Rect } from "./hit-test";
 import { ensureImageLoaded, pruneImageCache } from "./image-cache";
 import { LaserPointer } from "./laser";
+import { CoverManager } from "./cover";
 import { UndoRedoStack } from "./undo-redo";
 import { Palette, type Tool } from "./palette";
 import { joinTextAndCites, parseNoteContent } from "../quoting/cite";
 import {
+  anchorAt,
+  contentPosToViewport,
   detectScrollContainer,
   effectiveScrollX,
   effectiveScrollY,
   findScrollableAncestor,
+  getPrimaryAnchor,
   getScrollContainer,
+  getSpace,
   onScrollOrResize,
+  pointInRegion,
   toContentPos,
-  contentPosToViewport,
 } from "../scroll-container";
 import { COLORS, SIZES, MAX_IMAGE_SIDE } from "../../shared/types";
-import type { WBData, WBShape, PenShape, LineShape, TextShape, ImageShape, CiteRef } from "../../shared/types";
+import type { Anchor, WBData, WBShape, PenShape, LineShape, TextShape, ImageShape, CiteRef } from "../../shared/types";
 
-type GroupMove = { shapes: WBShape[]; others: WBShape[]; startX: number; startY: number };
-type Marquee = { startX: number; startY: number; curX: number; curY: number };
+type GroupMove = { shapes: WBShape[]; startX: number; startY: number }; // start in viewport px
+type Frame = { source?: HTMLCanvasElement; exclude?: Set<string>; previews?: WBShape[] };
+type Marquee = { startX: number; startY: number; curX: number; curY: number }; // viewport px
 type Corner = "nw" | "ne" | "sw" | "se";
 type ImageResize = { shape: ImageShape; corner: Corner; fixedX: number; fixedY: number; origW: number; origH: number };
 const OPPOSITE_CORNER: Record<Corner, Corner> = { nw: "se", ne: "sw", sw: "ne", se: "nw" };
@@ -58,17 +64,17 @@ export class WhiteboardOverlay {
   // every shape NOT being moved, so dragging a selection doesn't have to
   // redraw the rest of the page's shapes on every frame either.
   private othersCache: HTMLCanvasElement | null = null;
-  // The region actually touched by the previous frame's interactive paint
-  // (live stroke / moving preview / marquee) — see paintRegion(). A PDF's
-  // page-stacked layout can make the canvas many thousands of pixels tall,
-  // and clearRect+drawImage over the *entire* canvas every frame (as before)
-  // costs time proportional to that whole area regardless of shape count,
-  // which is why drawing still lagged there specifically even after caching
-  // the committed bitmap. Only touching the small area that actually needs
-  // to change makes per-frame cost proportional to the stroke/selection
-  // itself, not the page's total size.
-  private dirty: Rect | null = null;
+  // Viewport-sized scratch layer: shapes anchored to an inner scroll region
+  // are drawn here first (so an eraser stroke only affects its own region's
+  // shapes) and then composited onto the screen clipped to that region.
+  private scratch: HTMLCanvasElement;
+  private scratchCtx: CanvasRenderingContext2D;
+  private lastPrimary: string | null = null;
+  private textAnchor: Anchor;
   private laser: LaserPointer;
+  private covers = new CoverManager();
+  private coverDuration = 10000;
+  private covering = false;
   private undoRedo: UndoRedoStack;
   private palette: Palette | null = null;
   private active = false;
@@ -116,6 +122,8 @@ export class WhiteboardOverlay {
 
     this.committedCanvas = document.createElement("canvas");
     this.committedCtx = this.committedCanvas.getContext("2d")!;
+    this.scratch = document.createElement("canvas");
+    this.scratchCtx = this.scratch.getContext("2d")!;
 
     this.laserCanvas = document.createElement("canvas");
     this.laserCanvas.className = "sd-laser-canvas";
@@ -162,6 +170,14 @@ export class WhiteboardOverlay {
     // if nothing actually changed size). The repaint itself stays
     // rAF-throttled since scroll can fire much more often than a frame.
     onScrollOrResize(() => {
+      // The legacy "primary" scroll area can be discovered after load (SPAs
+      // render their scroller late), which changes which shapes live in the
+      // cached bitmap.
+      const primary = getPrimaryAnchor();
+      if (primary !== this.lastPrimary) {
+        this.lastPrimary = primary;
+        this.refreshCommitted();
+      }
       this.resizeShapesCanvas();
       this.resizeLaserCanvas();
       this.resizeCommittedCanvas();
@@ -173,10 +189,16 @@ export class WhiteboardOverlay {
       });
     });
 
+    this.lastPrimary = getPrimaryAnchor();
     this.resizeCommittedCanvas();
     this.resizeShapesCanvas();
     this.resizeLaserCanvas();
     this.wireCanvasEvents();
+    // Regions can appear/move without any scroll event (late-rendering SPAs,
+    // layout shifts), so periodically re-sync anything anchored to one.
+    window.setInterval(() => {
+      if (this.undoRedo.current.some((sh) => !this.isCommitted(sh))) this.redrawWithSelection();
+    }, 1000);
   }
 
   setSaveState(state: "saved" | "saving" | "dirty"): void {
@@ -191,6 +213,8 @@ export class WhiteboardOverlay {
     if (this.shapesCanvas.width !== w || this.shapesCanvas.height !== h) {
       this.shapesCanvas.width = w;
       this.shapesCanvas.height = h;
+      this.scratch.width = w;
+      this.scratch.height = h;
       this.redrawWithSelection();
     }
   }
@@ -223,13 +247,62 @@ export class WhiteboardOverlay {
     this.laserCanvas.height = window.innerHeight;
   }
 
-  // Wraps a draw call so shape coordinates (always page-space) land in the
-  // right place on the viewport-sized on-screen canvas.
-  private inPageSpace(fn: () => void): void {
+  // Shapes in the cached full-page bitmap: legacy ones (no anchor), the
+  // window's when the window is the primary scroller, and those anchored to
+  // the detected primary scroll area. Everything else is drawn live per
+  // frame, clipped to its own scroll region (see drawBySpace).
+  private isCommitted(s: WBShape): boolean {
+    if (s.anchor === undefined) return true;
+    const primary = getPrimaryAnchor();
+    if (s.anchor === "w") return primary === null;
+    return s.anchor === primary;
+  }
+
+  private committedShapes(list: WBShape[] = this.undoRedo.current): WBShape[] {
+    return list.filter((sh) => this.isCommitted(sh));
+  }
+
+  // Runs `fn` with the canvas translated so content-space coordinates of
+  // `anchor`'s region land in the right place, clipped to that region.
+  private withSpace(anchor: Anchor, fn: () => void, clip = true): void {
+    const space = getSpace(anchor);
+    if (!space) return;
     this.ctx.save();
-    this.ctx.translate(-effectiveScrollX(), -effectiveScrollY());
+    if (clip) {
+      this.ctx.beginPath();
+      this.ctx.rect(space.clip.x, space.clip.y, space.clip.w, space.clip.h);
+      this.ctx.clip();
+    }
+    this.ctx.translate(-space.ox, -space.oy);
     fn();
     this.ctx.restore();
+  }
+
+  // Draws shapes grouped by scroll region, each group on the scratch layer
+  // and then composited through its region's clip rect.
+  private drawBySpace(shapes: WBShape[]): void {
+    const groups = new Map<Anchor, WBShape[]>();
+    for (const sh of shapes) {
+      const list = groups.get(sh.anchor);
+      if (list) list.push(sh);
+      else groups.set(sh.anchor, [sh]);
+    }
+    for (const [anchor, list] of groups) {
+      const space = getSpace(anchor);
+      if (!space || space.clip.w <= 0 || space.clip.h <= 0) continue;
+      const sctx = this.scratchCtx;
+      sctx.clearRect(0, 0, this.scratch.width, this.scratch.height);
+      sctx.save();
+      sctx.translate(-space.ox, -space.oy);
+      for (const sh of list) drawShape(sctx, sh, () => this.redrawWithSelection());
+      sctx.restore();
+      this.ctx.save();
+      this.ctx.beginPath();
+      this.ctx.rect(space.clip.x, space.clip.y, space.clip.w, space.clip.h);
+      this.ctx.clip();
+      this.ctx.drawImage(this.scratch, 0, 0);
+      this.ctx.restore();
+    }
   }
 
   // The expensive pass: walks every committed shape and rasterizes it into
@@ -238,7 +311,7 @@ export class WhiteboardOverlay {
   private refreshCommitted(): void {
     drawAllShapes(
       this.committedCtx,
-      this.undoRedo.current,
+      this.committedShapes(),
       this.committedCanvas.width,
       this.committedCanvas.height,
       // An image shape not yet decoded when this pass ran gets a callback
@@ -251,29 +324,40 @@ export class WhiteboardOverlay {
     );
   }
 
+  // Snapshot of the committed shapes NOT being dragged, so a drag doesn't
+  // re-rasterize the rest of the page on every frame.
+  private buildOthersCache(excludeIds: Set<string>): void {
+    const cache = document.createElement("canvas");
+    cache.width = this.committedCanvas.width;
+    cache.height = this.committedCanvas.height;
+    const others = this.committedShapes(this.undoRedo.current.filter((sh) => !excludeIds.has(sh.id)));
+    drawAllShapes(cache.getContext("2d")!, others, cache.width, cache.height);
+    this.othersCache = cache;
+  }
+
   // The cheap pass: blits the viewport-sized window of the cached bitmap
-  // that the current scroll position lines up with, then overlays selection
-  // outlines. Safe to call every frame (marquee drag, tool changes, hover
-  // feedback, scroll) — cost is proportional to the viewport, not the page.
-  private redrawWithSelection(): void {
+  // that the current scroll position lines up with, draws region-anchored
+  // shapes on top, then overlays selection outlines / marquee. Safe to call
+  // every frame — cost is proportional to the viewport, not the page.
+  private redrawWithSelection(f: Frame = {}): void {
     const vw = this.shapesCanvas.width;
     const vh = this.shapesCanvas.height;
     this.ctx.clearRect(0, 0, vw, vh);
-    this.ctx.drawImage(this.committedCanvas, effectiveScrollX(), effectiveScrollY(), vw, vh, 0, 0, vw, vh);
-    if (this.tool !== "select" || this.selectedIds.size === 0) return;
-    this.inPageSpace(() => {
-      for (const s of this.undoRedo.current) {
-        if (this.selectedIds.has(s.id)) this.drawOutline(getShapeBounds(s, this.ctx));
+    this.ctx.drawImage(f.source ?? this.committedCanvas, effectiveScrollX(), effectiveScrollY(), vw, vh, 0, 0, vw, vh);
+    const exclude = f.exclude;
+    this.drawBySpace(this.undoRedo.current.filter((sh) => !this.isCommitted(sh) && !exclude?.has(sh.id)));
+    if (f.previews) this.drawBySpace(f.previews);
+
+    if (this.tool === "select") {
+      const outlined = f.previews ?? this.undoRedo.current.filter((sh) => this.selectedIds.has(sh.id));
+      for (const sh of outlined) this.withSpace(sh.anchor, () => this.drawOutline(getShapeBounds(sh, this.ctx)));
+      // A single selected image also gets corner handles to resize it by.
+      if (outlined.length === 1 && outlined[0]!.t === "image") {
+        const only = outlined[0] as ImageShape;
+        this.withSpace(only.anchor, () => this.drawImageHandles(only));
       }
-    });
-    // A single selected image also gets corner handles to resize it by —
-    // only makes sense for one at a time, and only for images (other shape
-    // types are resized by just redrawing them at a different size/position
-    // via pen/line/etc., not a fixed-aspect drag handle).
-    if (this.selectedIds.size === 1) {
-      const only = this.undoRedo.current.find((s) => this.selectedIds.has(s.id));
-      if (only?.t === "image") this.inPageSpace(() => this.drawImageHandles(only));
     }
+    this.drawMarquee();
   }
 
   private drawImageHandles(shape: ImageShape): void {
@@ -312,43 +396,6 @@ export class WhiteboardOverlay {
     const x2 = r.corner === "ne" || r.corner === "se" ? r.fixedX : r.fixedX - w;
     const y2 = r.corner === "sw" || r.corner === "se" ? r.fixedY : r.fixedY - h;
     return { ...r.shape, x: x2, y: y2, w, h };
-  }
-
-  private unionRect(a: Rect, b: Rect): Rect {
-    const x = Math.min(a.x, b.x);
-    const y = Math.min(a.y, b.y);
-    const right = Math.max(a.x + a.w, b.x + b.w);
-    const bottom = Math.max(a.y + a.h, b.y + b.h);
-    return { x, y, w: right - x, h: bottom - y };
-  }
-
-  // Clamped against `source`'s bounds (a page-space canvas — committedCanvas
-  // or othersCache), not the on-screen canvas, since `rect` is always in
-  // page-space coordinates.
-  private clampToSource(r: Rect, source: HTMLCanvasElement): Rect {
-    const x = Math.max(0, r.x);
-    const y = Math.max(0, r.y);
-    const right = Math.min(source.width, r.x + r.w);
-    const bottom = Math.min(source.height, r.y + r.h);
-    return { x, y, w: Math.max(0, right - x), h: Math.max(0, bottom - y) };
-  }
-
-  // Repaints only `rect` (page-space; unioned with whatever the previous
-  // frame touched, so nothing from a shrinking selection/stroke is left
-  // behind) by blitting that sub-rectangle from `source` — an O(rect area)
-  // operation instead of O(whole canvas area). `rect` is converted to
-  // viewport-space for the on-screen canvas, since that's all it is now.
-  // Used for every per-frame interactive redraw; the one-time full-page
-  // passes (refreshCommitted/resizeCommittedCanvas) are unaffected and
-  // still run only when the committed shape list actually changes.
-  private paintRegion(rect: Rect, source: HTMLCanvasElement): void {
-    const region = this.clampToSource(this.dirty ? this.unionRect(this.dirty, rect) : rect, source);
-    this.dirty = rect;
-    if (region.w <= 0 || region.h <= 0) return;
-    const vx = region.x - effectiveScrollX();
-    const vy = region.y - effectiveScrollY();
-    this.ctx.clearRect(vx, vy, region.w, region.h);
-    this.ctx.drawImage(source, region.x, region.y, region.w, region.h, vx, vy, region.w, region.h);
   }
 
   private drawOutline(b: Rect): void {
@@ -391,6 +438,7 @@ export class WhiteboardOverlay {
           if (tool === "highlight" && !wasHighlight) this.onHighlightToolChange(true);
           else if (tool !== "highlight" && wasHighlight) this.onHighlightToolChange(false);
         },
+        onCoverDurationChange: (ms) => (this.coverDuration = ms),
         onColorChange: (color) => (this.color = color),
         onSizeChange: (size) => {
           this.size = size;
@@ -411,6 +459,8 @@ export class WhiteboardOverlay {
       this.palette?.destroy();
       this.palette = null;
       this.laser.clear();
+      this.covers.clearAll();
+      this.covering = false;
       this.selectedIds.clear();
       this.moving = null;
       this.marquee = null;
@@ -497,6 +547,19 @@ export class WhiteboardOverlay {
     );
   }
 
+  // Topmost shape under a viewport point, testing each shape in its own
+  // region's coordinates (and only where that region is actually visible).
+  private hitTestAt(clientX: number, clientY: number): WBShape | null {
+    const shapes = this.undoRedo.current;
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const sh = shapes[i]!;
+      if (!pointInRegion(sh.anchor, clientX, clientY)) continue;
+      const [x, y] = toContentPos(clientX, clientY, sh.anchor);
+      if (hitTestShape([sh], x, y, this.ctx)) return sh;
+    }
+    return null;
+  }
+
   private onDown(e: MouseEvent): void {
     if (!this.active) return;
     // Without this, the browser's default mousedown handling (which runs
@@ -517,26 +580,28 @@ export class WhiteboardOverlay {
       return;
     }
 
-    if (this.tool === "select") {
-      const [x, y] = getPagePos(e);
+    if (this.tool === "cover") {
+      this.covering = true;
+      this.covers.begin(e.clientX, e.clientY, this.color);
+      return;
+    }
 
+    if (this.tool === "select") {
       if (this.selectedIds.size === 1) {
-        const only = this.undoRedo.current.find((s) => this.selectedIds.has(s.id));
-        const corner = only?.t === "image" ? this.hitImageHandle(only, x, y) : null;
-        if (only?.t === "image" && corner) {
-          const [fx, fy] = imageCornerPoint(only, OPPOSITE_CORNER[corner]);
-          this.resizing = { shape: only, corner, fixedX: fx, fixedY: fy, origW: only.w, origH: only.h };
-          const others = this.undoRedo.current.filter((s) => s.id !== only.id);
-          this.othersCache = document.createElement("canvas");
-          this.othersCache.width = this.committedCanvas.width;
-          this.othersCache.height = this.committedCanvas.height;
-          drawAllShapes(this.othersCache.getContext("2d")!, others, this.othersCache.width, this.othersCache.height);
-          this.dirty = null;
-          return;
+        const only = this.undoRedo.current.find((sh) => this.selectedIds.has(sh.id));
+        if (only?.t === "image") {
+          const [px, py] = toContentPos(e.clientX, e.clientY, only.anchor);
+          const corner = this.hitImageHandle(only, px, py);
+          if (corner) {
+            const [fx, fy] = imageCornerPoint(only, OPPOSITE_CORNER[corner]);
+            this.resizing = { shape: only, corner, fixedX: fx, fixedY: fy, origW: only.w, origH: only.h };
+            this.buildOthersCache(new Set([only.id]));
+            return;
+          }
         }
       }
 
-      const hit = hitTestShape(this.undoRedo.current, x, y, this.ctx);
+      const hit = this.hitTestAt(e.clientX, e.clientY);
       if (hit) {
         if (e.shiftKey) {
           if (this.selectedIds.has(hit.id)) this.selectedIds.delete(hit.id);
@@ -545,22 +610,13 @@ export class WhiteboardOverlay {
           return;
         }
         if (!this.selectedIds.has(hit.id)) this.selectedIds = new Set([hit.id]);
-        const shapes = this.undoRedo.current.filter((s) => this.selectedIds.has(s.id));
-        const others = this.undoRedo.current.filter((s) => !this.selectedIds.has(s.id));
-        this.moving = { shapes, others, startX: x, startY: y };
-        // Snapshotted once per drag gesture (not per frame): the shapes NOT
-        // being moved don't change during the drag, so there's no need to
-        // redraw them from scratch on every mousemove either.
-        this.othersCache = document.createElement("canvas");
-        this.othersCache.width = this.committedCanvas.width;
-        this.othersCache.height = this.committedCanvas.height;
-        drawAllShapes(this.othersCache.getContext("2d")!, others, this.othersCache.width, this.othersCache.height);
-        this.dirty = null;
+        const shapes = this.undoRedo.current.filter((sh) => this.selectedIds.has(sh.id));
+        this.moving = { shapes, startX: e.clientX, startY: e.clientY };
+        this.buildOthersCache(this.selectedIds);
         return;
       }
       if (!e.shiftKey) this.selectedIds.clear();
-      this.marquee = { startX: x, startY: y, curX: x, curY: y };
-      this.dirty = null;
+      this.marquee = { startX: e.clientX, startY: e.clientY, curX: e.clientX, curY: e.clientY };
       this.redrawWithSelection();
       return;
     }
@@ -575,13 +631,15 @@ export class WhiteboardOverlay {
     // shape-literal branch below can still narrow to exactly the line/arrow/
     // rect/ellipse shapes it constructs.
     if (this.tool === "highlight") return;
-    const [x, y] = getPagePos(e);
+    // The shape belongs to whichever scroll region it starts in, and its
+    // coordinates are relative to that region's content.
+    const anchor = anchorAt(e.clientX, e.clientY);
+    const [x, y] = toContentPos(e.clientX, e.clientY, anchor);
     this.drawing = true;
-    this.dirty = null;
     if (this.tool === "pen" || this.tool === "eraser") {
-      this.live = { id: crypto.randomUUID(), t: this.tool, pts: [[x, y]], color: this.color, sz: this.size };
+      this.live = { id: crypto.randomUUID(), anchor, t: this.tool, pts: [[x, y]], color: this.color, sz: this.size };
     } else {
-      this.live = { id: crypto.randomUUID(), t: this.tool, x1: x, y1: y, x2: x, y2: y, color: this.color, sz: this.size };
+      this.live = { id: crypto.randomUUID(), anchor, t: this.tool, x1: x, y1: y, x2: x, y2: y, color: this.color, sz: this.size };
     }
   }
 
@@ -608,67 +666,29 @@ export class WhiteboardOverlay {
   private onMove(e: MouseEvent): void {
     if (!this.active) return;
 
-    // Extra margin around a shape's tight bounding box: covers stroke width,
-    // the selection outline's own offset (drawOutline pads by 4-8px), and
-    // antialiasing — without it, the edge of a thick stroke could poke out
-    // past the region we're about to clear-and-repaint, leaving a sliver of
-    // the old frame behind.
-    const REGION_MARGIN = 28;
-
     if (this.resizing) {
       const r = this.resizing;
-      const [x, y] = getPagePos(e);
+      const [x, y] = toContentPos(e.clientX, e.clientY, r.shape.anchor);
       const preview = this.computeResizedImage(r, x, y);
-      const region = {
-        x: preview.x - REGION_MARGIN,
-        y: preview.y - REGION_MARGIN,
-        w: preview.w + REGION_MARGIN * 2,
-        h: preview.h + REGION_MARGIN * 2,
-      };
-      this.paintRegion(region, this.othersCache ?? this.committedCanvas);
-      this.inPageSpace(() => {
-        drawShape(this.ctx, preview);
-        this.drawOutline(getShapeBounds(preview, this.ctx));
-        this.drawImageHandles(preview);
-      });
+      this.redrawWithSelection({ source: this.othersCache ?? undefined, exclude: new Set([r.shape.id]), previews: [preview] });
       return;
     }
 
     if (this.marquee) {
-      const [x, y] = getPagePos(e);
-      this.marquee.curX = x;
-      this.marquee.curY = y;
-      const mx = Math.min(this.marquee.startX, x);
-      const my = Math.min(this.marquee.startY, y);
-      const region = {
-        x: mx - REGION_MARGIN,
-        y: my - REGION_MARGIN,
-        w: Math.abs(x - this.marquee.startX) + REGION_MARGIN * 2,
-        h: Math.abs(y - this.marquee.startY) + REGION_MARGIN * 2,
-      };
-      this.paintRegion(region, this.committedCanvas);
-      this.inPageSpace(() => this.drawMarquee());
+      this.marquee.curX = e.clientX;
+      this.marquee.curY = e.clientY;
+      this.redrawWithSelection();
       return;
     }
 
     if (this.moving) {
       const moving = this.moving;
-      const [x, y] = getPagePos(e);
-      const dx = x - moving.startX;
-      const dy = y - moving.startY;
-      let region: Rect | null = null;
-      for (const s of moving.shapes) {
-        const b = getShapeBounds(translateShape(s, dx, dy), this.ctx);
-        const padded = { x: b.x - REGION_MARGIN, y: b.y - REGION_MARGIN, w: b.w + REGION_MARGIN * 2, h: b.h + REGION_MARGIN * 2 };
-        region = region ? this.unionRect(region, padded) : padded;
-      }
-      if (region) this.paintRegion(region, this.othersCache ?? this.committedCanvas);
-      this.inPageSpace(() => {
-        for (const s of moving.shapes) {
-          const preview = translateShape(s, dx, dy);
-          drawShape(this.ctx, preview);
-          this.drawOutline(getShapeBounds(preview, this.ctx));
-        }
+      const dx = e.clientX - moving.startX;
+      const dy = e.clientY - moving.startY;
+      this.redrawWithSelection({
+        source: this.othersCache ?? undefined,
+        exclude: new Set(moving.shapes.map((sh) => sh.id)),
+        previews: moving.shapes.map((sh) => translateShape(sh, dx, dy)),
       });
       return;
     }
@@ -678,9 +698,13 @@ export class WhiteboardOverlay {
       this.laser.addPoint(vx, vy);
       return;
     }
+    if (this.covering) {
+      this.covers.update(e.clientX, e.clientY);
+      return;
+    }
     if (!this.drawing || !this.live) return;
     const live = this.live;
-    const [x, y] = getPagePos(e);
+    const [x, y] = toContentPos(e.clientX, e.clientY, live.anchor);
 
     if ("pts" in live) {
       // Pen/eraser: append just the new segment directly onto the canvas —
@@ -693,21 +717,23 @@ export class WhiteboardOverlay {
       // sweeping freehand stroke.
       const [px, py] = live.pts[live.pts.length - 1]!;
       live.pts.push([x, y]);
-      this.inPageSpace(() => drawPenSegment(this.ctx, live, px, py, x, y));
+      this.withSpace(live.anchor, () => drawPenSegment(this.ctx, live, px, py, x, y));
       return;
     }
 
     live.x2 = x;
     live.y2 = y;
-    const b = getShapeBounds(live, this.ctx);
-    this.paintRegion(
-      { x: b.x - REGION_MARGIN, y: b.y - REGION_MARGIN, w: b.w + REGION_MARGIN * 2, h: b.h + REGION_MARGIN * 2 },
-      this.committedCanvas,
-    );
-    this.inPageSpace(() => drawShape(this.ctx, live));
+    this.redrawWithSelection();
+    this.withSpace(live.anchor, () => drawShape(this.ctx, live));
   }
 
   private onUp(e: MouseEvent): void {
+    if (this.covering) {
+      this.covering = false;
+      this.covers.update(e.clientX, e.clientY);
+      this.covers.end(this.coverDuration);
+      return;
+    }
     if (this.resizing) {
       this.commitResize(e);
       return;
@@ -730,6 +756,11 @@ export class WhiteboardOverlay {
   }
 
   private onLeave(e: MouseEvent): void {
+    if (this.covering) {
+      this.covering = false;
+      this.covers.end(this.coverDuration);
+      return;
+    }
     if (this.resizing) {
       this.commitResize(e);
       return;
@@ -752,7 +783,7 @@ export class WhiteboardOverlay {
   private commitResize(e: MouseEvent): void {
     const r = this.resizing;
     if (!r) return;
-    const [x, y] = getPagePos(e);
+    const [x, y] = toContentPos(e.clientX, e.clientY, r.shape.anchor);
     this.resizing = null;
     this.othersCache = null;
     this.undoRedo.replaceShape(r.shape.id, this.computeResizedImage(r, x, y));
@@ -761,18 +792,18 @@ export class WhiteboardOverlay {
   private commitMarquee(e: MouseEvent): void {
     const marquee = this.marquee;
     if (!marquee) return;
-    const [x, y] = getPagePos(e);
-    const rect: Rect = {
-      x: Math.min(marquee.startX, x),
-      y: Math.min(marquee.startY, y),
-      w: Math.abs(x - marquee.startX),
-      h: Math.abs(y - marquee.startY),
-    };
+    const vx = Math.min(marquee.startX, e.clientX);
+    const vy = Math.min(marquee.startY, e.clientY);
+    const rect: Rect = { x: vx, y: vy, w: Math.abs(e.clientX - marquee.startX), h: Math.abs(e.clientY - marquee.startY) };
     let hitSomething = false;
     if (rect.w > 2 || rect.h > 2) {
-      for (const s of this.undoRedo.current) {
-        if (rectsIntersect(rect, getShapeBounds(s, this.ctx))) {
-          this.selectedIds.add(s.id);
+      for (const sh of this.undoRedo.current) {
+        const space = getSpace(sh.anchor);
+        if (!space || !rectsIntersect(rect, space.clip)) continue;
+        // The marquee is in viewport px; compare in the shape's own region coordinates.
+        const [cx, cy] = toContentPos(rect.x, rect.y, sh.anchor);
+        if (rectsIntersect({ x: cx, y: cy, w: rect.w, h: rect.h }, getShapeBounds(sh, this.ctx))) {
+          this.selectedIds.add(sh.id);
           hitSomething = true;
         }
       }
@@ -802,9 +833,8 @@ export class WhiteboardOverlay {
   private commitMove(e: MouseEvent): void {
     const moving = this.moving;
     if (!moving) return;
-    const [x, y] = getPagePos(e);
-    const dx = x - moving.startX;
-    const dy = y - moving.startY;
+    const dx = e.clientX - moving.startX;
+    const dy = e.clientY - moving.startY;
     this.moving = null;
     this.othersCache = null;
 
@@ -829,8 +859,9 @@ export class WhiteboardOverlay {
     const loaded = await this.loadAndScaleImage(file);
     if (!loaded) return;
 
-    const [x, y] = toContentPos(Math.max(0, (window.innerWidth - loaded.w) / 2), Math.max(0, (window.innerHeight - loaded.h) / 2));
-    const shape: ImageShape = { id: crypto.randomUUID(), t: "image", x, y, w: loaded.w, h: loaded.h, src: loaded.dataUrl };
+    const anchor = anchorAt(window.innerWidth / 2, window.innerHeight / 2);
+    const [x, y] = toContentPos(Math.max(0, (window.innerWidth - loaded.w) / 2), Math.max(0, (window.innerHeight - loaded.h) / 2), anchor);
+    const shape: ImageShape = { id: crypto.randomUUID(), anchor, t: "image", x, y, w: loaded.w, h: loaded.h, src: loaded.dataUrl };
 
     ensureImageLoaded(loaded.dataUrl, () => this.redrawWithSelection());
     this.undoRedo.pushShape(shape);
@@ -884,8 +915,10 @@ export class WhiteboardOverlay {
 
   private openTextEditor(e: MouseEvent, existing?: TextShape): void {
     if (this.textEditor) return;
-    const [px, py] = existing ? [existing.x, existing.y] : getPagePos(e);
-    const [vx, vy] = contentPosToViewport(px, py);
+    const anchor: Anchor = existing ? existing.anchor : anchorAt(e.clientX, e.clientY);
+    this.textAnchor = anchor;
+    const [px, py] = existing ? [existing.x, existing.y] : toContentPos(e.clientX, e.clientY, anchor);
+    const [vx, vy] = contentPosToViewport(px, py, anchor);
 
     this.editingTextId = existing?.id ?? null;
     // Existing cite tokens (from before the Quote button was removed) are
@@ -958,6 +991,7 @@ export class WhiteboardOverlay {
     if (plain.trim() || this.textCites.length) {
       const shape: TextShape = {
         id: this.editingTextId ?? crypto.randomUUID(),
+        ...(this.textAnchor !== undefined ? { anchor: this.textAnchor } : {}),
         t: "text",
         x,
         y,

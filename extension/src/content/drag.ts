@@ -2,11 +2,13 @@
 // startDrag() (post-detail-client.tsx). Used by sticky notes and the palette.
 // Movement under 4px is treated as a click, not a drag.
 
-import { getScrollContainer } from "./scroll-container";
+import { contentWidth } from "./scroll-container";
+import type { Anchor } from "../shared/types";
 
 export type DragOptions = {
   originX: number;
   originY: number;
+  anchor?: Anchor; // scroll region the origin is relative to (see scroll-container.ts)
   clampW?: number; // if set, clamps final x to [0, scrollWidth - clampW]
   onMove: (dx: number, dy: number) => void;
   onEnd: (finalX: number, finalY: number) => void;
@@ -39,7 +41,7 @@ export function startDrag(e: MouseEvent, opts: DragOptions): void {
     // — on a page where that's an inner container rather than the document,
     // the clamp bound needs to be that container's own scrollWidth, not the
     // document's (which is usually just one viewport wide on those pages).
-    const scrollWidth = getScrollContainer()?.scrollWidth ?? document.documentElement.scrollWidth;
+    const scrollWidth = contentWidth(opts.anchor);
     const maxX = opts.clampW != null ? scrollWidth - opts.clampW : Infinity;
     const finalX = Math.max(0, Math.min(maxX, rawX));
     const finalY = Math.max(0, rawY);

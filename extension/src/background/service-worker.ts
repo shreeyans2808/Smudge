@@ -22,8 +22,8 @@ async function getGoogleAccessToken(interactive: boolean): Promise<string> {
   return token;
 }
 
-async function signIn(): Promise<AuthState> {
-  const accessToken = await getGoogleAccessToken(true);
+async function signIn(interactive = true): Promise<AuthState> {
+  const accessToken = await getGoogleAccessToken(interactive);
 
   const res = await fetch(`${API_BASE}/api/auth/google`, {
     method: "POST",
@@ -91,7 +91,15 @@ async function deleteMyData(): Promise<void> {
     method: "DELETE",
     headers: { Authorization: `Bearer ${state.token}` },
   });
-  await signOut();
+  // The server deletes the whole user record, which invalidates the session
+  // token. Deleting your data shouldn't sign you out, so quietly re-create
+  // the session from the Google token Chrome already has cached (no popup).
+  // Only fall back to signed-out if that isn't possible.
+  try {
+    await signIn(false);
+  } catch {
+    await signOut();
+  }
 }
 
 chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {

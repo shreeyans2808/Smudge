@@ -25,8 +25,14 @@ export type PositionSelector = {
   h: number;
 };
 
+// Which separately-scrollable page region an item belongs to, so it scrolls
+// with that region (see content/scroll-container.ts). undefined = legacy
+// (the page's primary scroll area), "w" = the window itself.
+export type Anchor = string | undefined;
+
 export type PostItNote = {
   id: string;
+  anchor?: string;
   x: number;
   y: number;
   text: string; // plain text + embedded [CITE:t:...] tokens
@@ -38,6 +44,7 @@ export type PostItNote = {
 
 export type PenShape = {
   id: string;
+  anchor?: string;
   t: "pen" | "eraser";
   pts: [number, number][];
   color: string;
@@ -46,6 +53,7 @@ export type PenShape = {
 
 export type LineShape = {
   id: string;
+  anchor?: string;
   t: "line" | "arrow" | "rect" | "ellipse";
   x1: number;
   y1: number;
@@ -57,6 +65,7 @@ export type LineShape = {
 
 export type TextShape = {
   id: string;
+  anchor?: string;
   t: "text";
   x: number;
   y: number;
@@ -67,6 +76,7 @@ export type TextShape = {
 
 export type ImageShape = {
   id: string;
+  anchor?: string;
   t: "image";
   x: number;
   y: number;

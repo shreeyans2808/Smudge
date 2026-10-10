@@ -34,7 +34,7 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
     const pill = document.createElement("div");
     pill.className = "postit-minimized-btn";
     pill.dataset.noteId = note.id;
-    const [pillLeft, pillTop] = contentPosToDocument(note.x, note.y);
+    const [pillLeft, pillTop] = contentPosToDocument(note.x, note.y, note.anchor);
     pill.style.left = `${pillLeft}px`;
     pill.style.top = `${pillTop}px`;
     pill.style.background = note.color;
@@ -49,8 +49,9 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
       startDrag(e, {
         originX: note.x,
         originY: note.y,
+        anchor: note.anchor,
         onMove: (dx, dy) => {
-          const [left, top] = contentPosToDocument(note.x + dx, note.y + dy);
+          const [left, top] = contentPosToDocument(note.x + dx, note.y + dy, note.anchor);
           pill.style.left = `${left}px`;
           pill.style.top = `${top}px`;
         },
@@ -64,7 +65,7 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
   const card = document.createElement("div");
   card.className = "postit-card";
   card.dataset.noteId = note.id;
-  const [cardLeft, cardTop] = contentPosToDocument(note.x, note.y);
+  const [cardLeft, cardTop] = contentPosToDocument(note.x, note.y, note.anchor);
   card.style.left = `${cardLeft}px`;
   card.style.top = `${cardTop}px`;
   card.style.width = `${CARD_WIDTH}px`;
@@ -86,9 +87,10 @@ export function renderPostItCard(note: PostItNote, cb: PostItCallbacks): HTMLEle
     startDrag(e, {
       originX: note.x,
       originY: note.y,
+      anchor: note.anchor,
       clampW: CARD_WIDTH,
       onMove: (dx, dy) => {
-        const [left, top] = contentPosToDocument(note.x + dx, note.y + dy);
+        const [left, top] = contentPosToDocument(note.x + dx, note.y + dy, note.anchor);
         card.style.left = `${left}px`;
         card.style.top = `${top}px`;
       },

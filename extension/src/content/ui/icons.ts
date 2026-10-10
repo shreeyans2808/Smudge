@@ -23,7 +23,8 @@ export type IconName =
   | "close"
   | "minimize"
   | "quote"
-  | "save";
+  | "save"
+  | "cover";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -74,10 +75,10 @@ export function createIcon(name: IconName, size = 16): SVGSVGElement {
       add("path", { d: "M12 5 H19 V12" });
       break;
     case "rect":
-      add("rect", { x: 4, y: 6, width: 16, height: 12, rx: 1.5 });
+      add("rect", { x: 4, y: 6, width: 16, height: 12 });
       break;
     case "ellipse":
-      add("ellipse", { cx: 12, cy: 12, rx: 8, ry: 6 });
+      add("ellipse", { cx: 12, cy: 12, ry: 6 });
       break;
     case "text":
       add("path", { d: "M5 5 H19 M12 5 V19" });
@@ -87,7 +88,7 @@ export function createIcon(name: IconName, size = 16): SVGSVGElement {
       add("circle", { cx: 12, cy: 12, r: 8, "stroke-dasharray": "2 3" });
       break;
     case "image":
-      add("rect", { x: 3, y: 4, width: 18, height: 16, rx: 2 });
+      add("rect", { x: 3, y: 4, width: 18, height: 16 });
       add("circle", { cx: 9, cy: 10, r: 1.7 });
       add("path", { d: "M3 17 L9 12 L13 16 L17 12.5 L21 16" });
       break;
@@ -125,6 +126,10 @@ export function createIcon(name: IconName, size = 16): SVGSVGElement {
     case "quote":
       add("path", { d: "M7 7 H11 V11 a4 4 0 0 1 -4 4" });
       add("path", { d: "M14 7 H18 V11 a4 4 0 0 1 -4 4" });
+      break;
+    case "cover":
+      add("rect", { x: 4, y: 6, width: 16, height: 12, fill: "currentColor", "fill-opacity": 0.35 });
+      add("line", { x1: 4, y1: 18, x2: 20, y2: 6 });
       break;
     case "save":
       add("path", { d: "M5 4 H16 L19 7 V20 H5 Z" });

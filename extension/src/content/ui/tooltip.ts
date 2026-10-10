@@ -10,6 +10,7 @@ import { getShadowRoot } from "../shadow-root";
 
 let tooltipEl: HTMLElement | null = null;
 let showTimer = 0;
+let watchTimer = 0;
 
 function show(target: HTMLElement, text: string): void {
   hide();
@@ -21,9 +22,17 @@ function show(target: HTMLElement, text: string): void {
   el.style.left = `${rect.left + rect.width / 2}px`;
   el.style.top = `${rect.top - 7}px`;
   tooltipEl = el;
+  // The target can vanish (popup closed on click, palette closed) or the
+  // pointer can leave without a mouseleave ever firing, which used to leave
+  // the tooltip stranded on screen. Drop it as soon as the target is gone
+  // or no longer hovered.
+  watchTimer = window.setInterval(() => {
+    if (!target.isConnected || !target.matches(":hover")) hide();
+  }, 100);
 }
 
 function hide(): void {
+  window.clearInterval(watchTimer);
   tooltipEl?.remove();
   tooltipEl = null;
 }
@@ -32,11 +41,20 @@ export function attachTooltip(el: HTMLElement, text: string): void {
   el.setAttribute("aria-label", text);
   el.addEventListener("mouseenter", () => {
     window.clearTimeout(showTimer);
-    showTimer = window.setTimeout(() => show(el, text), 300);
+    showTimer = window.setTimeout(() => {
+      if (el.isConnected) show(el, text);
+    }, 300);
   });
   el.addEventListener("mouseleave", () => {
     window.clearTimeout(showTimer);
     hide();
   });
-  el.addEventListener("mousedown", hide);
+  el.addEventListener("mousedown", () => {
+    window.clearTimeout(showTimer);
+    hide();
+  });
+  el.addEventListener("click", () => {
+    window.clearTimeout(showTimer);
+    hide();
+  });
 }

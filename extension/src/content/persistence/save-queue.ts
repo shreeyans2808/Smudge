@@ -22,6 +22,7 @@ export class SaveQueue<T> {
   private timer: number | undefined;
   private retryInterval: number | undefined;
   private latest: T | null = null;
+  private pending = false;
   private storageKey: string;
 
   constructor(
@@ -44,12 +45,20 @@ export class SaveQueue<T> {
     window.addEventListener("online", () => void this.flushPersistedQueue());
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") void this.flushPersistedQueue();
+      // Switching tabs: don't sit on a debounce timer (browsers throttle
+      // timers in background tabs) — send what's pending right now.
+      else if (this.pending) this.flushNow();
+    });
+    // Reload/close/navigate away within the debounce window.
+    window.addEventListener("pagehide", () => {
+      if (this.pending) this.flushNow();
     });
     this.retryInterval = window.setInterval(() => void this.flushPersistedQueue(), 30_000);
   }
 
   schedule(data: T): void {
     this.latest = data;
+    this.pending = true;
     this.onStateChange("dirty");
     if (!this.autoFlush) return;
     window.clearTimeout(this.timer);
@@ -69,6 +78,7 @@ export class SaveQueue<T> {
       return;
     }
     const data = this.latest;
+    this.pending = false;
     this.onStateChange("saving");
     const ok = await this.trySave(data);
     try {

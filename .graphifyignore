@@ -1,0 +1,16 @@
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.zip
+*.pkl
+*.npy
+*.npz
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+dist/
+build/
+*.min.js
+package-lock.json

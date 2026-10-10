@@ -4,7 +4,12 @@ export const MAX_NOTES_BYTES = 256 * 1024;
 export const MAX_WHITEBOARD_BYTES = 256 * 1024;
 export const MAX_HIGHLIGHTS_BYTES = 256 * 1024;
 
+// Identifies the scrollable page region an item is attached to (see
+// extension/src/content/scroll-container.ts); absent on older data.
+const anchorSchema = z.string().max(500).optional();
+
 const postItSchema = z.object({
+  anchor: anchorSchema,
   id: z.string(),
   x: z.number(),
   y: z.number(),
@@ -21,6 +26,7 @@ export const putNotesSchema = z.object({
 });
 
 const penShapeSchema = z.object({
+  anchor: anchorSchema,
   id: z.string(),
   t: z.enum(["pen", "eraser"]),
   pts: z.array(z.tuple([z.number(), z.number()])).max(5000),
@@ -29,6 +35,7 @@ const penShapeSchema = z.object({
 });
 
 const lineShapeSchema = z.object({
+  anchor: anchorSchema,
   id: z.string(),
   t: z.enum(["line", "arrow", "rect", "ellipse"]),
   x1: z.number(),
@@ -40,6 +47,7 @@ const lineShapeSchema = z.object({
 });
 
 const textShapeSchema = z.object({
+  anchor: anchorSchema,
   id: z.string(),
   t: z.literal("text"),
   x: z.number(),
@@ -50,6 +58,7 @@ const textShapeSchema = z.object({
 });
 
 const imageShapeSchema = z.object({
+  anchor: anchorSchema,
   id: z.string(),
   t: z.literal("image"),
   x: z.number(),

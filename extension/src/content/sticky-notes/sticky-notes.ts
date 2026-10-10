@@ -2,7 +2,16 @@ import { getShadowRoot } from "../shadow-root";
 import { renderPostItCard } from "./postit-card";
 import { startCitePick } from "../quoting/cite-pick";
 import { joinTextAndCites, parseNoteContent } from "../quoting/cite";
-import { contentPosToDocument, detectScrollContainer, getScrollContainer, onScrollOrResize, toContentPos } from "../scroll-container";
+import {
+  anchorAt,
+  contentPosToDocument,
+  contentPosToViewport,
+  detectScrollContainer,
+  getSpace,
+  onScrollOrResize,
+  pointInRegion,
+  toContentPos,
+} from "../scroll-container";
 import { POSTIT_COLORS } from "../../shared/types";
 import type { PostItNote } from "../../shared/types";
 
@@ -19,26 +28,43 @@ export class PostItManager {
     this.layer.id = "sd-notes-layer";
     root.appendChild(this.layer);
 
-    // Notes are positioned with plain CSS (position: absolute, page-space
-    // left/top) — normally that's all that's needed, since the browser
-    // moves them for free as the window scrolls. That falls apart on
-    // sites like ChatGPT/Claude that scroll an inner <div> instead of the
-    // window (see scroll-container.ts): our static left/top never changes,
-    // so a note just stays frozen in place while the chat scrolls
-    // underneath it. When a container is detected, this actively
-    // repositions every rendered note/pill on every scroll/resize instead
-    // of relying on the browser to do it for free.
-    onScrollOrResize(() => this.repositionAll());
+    // Notes are absolutely positioned in document space, which follows the
+    // window scroll for free. A note anchored to an inner scroll region
+    // (chat pane, sidebar, ...) has to be repositioned by hand as that
+    // region scrolls — and hidden while it's scrolled out of the region.
+    let scheduled = false;
+    onScrollOrResize(() => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        this.repositionAll();
+      });
+    });
+    // A note's region can show up late (SPAs) or shift without a scroll event.
+    window.setInterval(() => {
+      if (this.notes.some((n) => n.anchor !== undefined && n.anchor !== "w")) this.repositionAll();
+    }, 1000);
   }
 
   private repositionAll(): void {
-    if (!getScrollContainer()) return; // normal page: native CSS positioning already has this covered
     for (const note of this.notes) {
       const el = this.layer.querySelector<HTMLElement>(`[data-note-id="${note.id}"]`);
       if (!el) continue;
-      const [left, top] = contentPosToDocument(note.x, note.y);
+      const space = getSpace(note.anchor);
+      if (!space) {
+        el.style.visibility = "hidden"; // its region isn't on this page (right now)
+        continue;
+      }
+      const [left, top] = contentPosToDocument(note.x, note.y, note.anchor);
       el.style.left = `${left}px`;
       el.style.top = `${top}px`;
+      if (note.anchor === "w") continue;
+      const [vx, vy] = contentPosToViewport(note.x, note.y, note.anchor);
+      const c = space.clip;
+      const inside =
+        vx < c.x + c.w && vx + el.offsetWidth > c.x && vy < c.y + c.h && vy + el.offsetHeight > c.y;
+      el.style.visibility = inside ? "" : "hidden";
     }
   }
 
@@ -52,9 +78,13 @@ export class PostItManager {
   }
 
   addNote(): void {
-    const [x, y] = toContentPos(window.innerWidth - 260, 60);
+    // Attached to whatever region fills the middle of the screen (the main
+    // chat/content pane on app-style sites, the window on normal pages).
+    const anchor = anchorAt(window.innerWidth / 2, window.innerHeight / 2);
+    const [x, y] = toContentPos(window.innerWidth - 260, 60, anchor);
     const note: PostItNote = {
       id: crypto.randomUUID(),
+      anchor,
       x,
       y,
       text: "",
@@ -65,6 +95,21 @@ export class PostItManager {
     };
     this.notes.push(note);
     this.commit();
+  }
+
+  // A note dropped outside its own region is re-attached to whatever region
+  // it landed in; dropped inside, it keeps its anchor.
+  private dropNote(id: string, x: number, y: number): void {
+    const note = this.notes.find((n) => n.id === id);
+    if (!note) return;
+    const [vx, vy] = contentPosToViewport(x, y, note.anchor);
+    if (note.anchor !== undefined && pointInRegion(note.anchor, vx + 20, vy + 20)) {
+      this.updateNote(id, { x, y });
+      return;
+    }
+    const anchor = anchorAt(vx + 20, vy + 20);
+    const [nx, ny] = toContentPos(vx, vy, anchor);
+    this.updateNote(id, { anchor, x: nx, y: ny });
   }
 
   private updateNote(id: string, patch: Partial<PostItNote>): void {
@@ -131,7 +176,7 @@ export class PostItManager {
     while (this.layer.firstChild) this.layer.removeChild(this.layer.firstChild);
     for (const note of this.notes) {
       const el = renderPostItCard(note, {
-        onDragEnd: (id, x, y) => this.updateNote(id, { x, y }),
+        onDragEnd: (id, x, y) => this.dropNote(id, x, y),
         onBringToFront: (id) => this.bringToFront(id),
         onTextInput: (id, text) => this.updateNoteSilently(id, { text }),
         onTextChange: (id, text) => this.updateNote(id, { text }),

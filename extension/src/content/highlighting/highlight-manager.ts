@@ -21,6 +21,10 @@ export class HighlightManager {
   private layer: HTMLElement;
   private onChange: (highlights: Highlight[]) => void;
   private resizeTimer = 0;
+  private scrollScheduled = false;
+  // Live ranges from the last full render: repositioning on scroll only
+  // needs fresh client rects, not another walk over the whole page's text.
+  private ranges: Array<{ color: string; range: Range }> = [];
 
   constructor(onChange: (highlights: Highlight[]) => void) {
     this.onChange = onChange;
@@ -45,7 +49,19 @@ export class HighlightManager {
     // — getClientRects() is always accurate whenever render() actually
     // runs, the gap was only ever that nothing told us to re-run it when
     // that container (rather than the window) is what actually scrolled.
-    onScrollOrResize(scheduleRerender);
+    onScrollOrResize((kind) => {
+      if (kind === "resize") {
+        scheduleRerender();
+        return;
+      }
+      // Scrolling (the window or any inner region) only moves the rects.
+      if (this.scrollScheduled) return;
+      this.scrollScheduled = true;
+      requestAnimationFrame(() => {
+        this.scrollScheduled = false;
+        this.layout();
+      });
+    });
     new ResizeObserver(scheduleRerender).observe(document.body);
   }
 
@@ -54,13 +70,26 @@ export class HighlightManager {
     this.render();
   }
 
+  /** Highlights the selection — or, if it overlaps existing highlight(s), removes those instead (re-highlight to undo). */
   add(selector: TextQuoteSelector, color: string): void {
+    const map = buildTextMap();
+    const range = findRangeInMap(selector, map);
+    if (range) {
+      const overlapping = this.highlights.filter((h) => {
+        const r = findRangeInMap(h.selector, map);
+        return (
+          r !== null &&
+          range.compareBoundaryPoints(Range.START_TO_END, r) > 0 &&
+          range.compareBoundaryPoints(Range.END_TO_START, r) < 0
+        );
+      });
+      if (overlapping.length > 0) {
+        this.highlights = this.highlights.filter((h) => !overlapping.includes(h));
+        this.commit();
+        return;
+      }
+    }
     this.highlights.push({ id: crypto.randomUUID(), selector, color });
-    this.commit();
-  }
-
-  private remove(id: string): void {
-    this.highlights = this.highlights.filter((h) => h.id !== id);
     this.commit();
   }
 
@@ -70,17 +99,23 @@ export class HighlightManager {
   }
 
   private render(): void {
-    while (this.layer.firstChild) this.layer.removeChild(this.layer.firstChild);
-    if (this.highlights.length === 0) return;
+    this.ranges = [];
+    if (this.highlights.length > 0) {
+      // Built once per render pass, not once per highlight: findRange() used
+      // to re-walk and re-concatenate the whole page's text for every single
+      // highlight.
+      const map = buildTextMap();
+      for (const h of this.highlights) {
+        const range = findRangeInMap(h.selector, map);
+        if (range) this.ranges.push({ color: h.color, range }); // not found: source text is gone, skip silently
+      }
+    }
+    this.layout();
+  }
 
-    // Built once per render pass, not once per highlight: findRange() used
-    // to re-walk and re-concatenate the whole page's text for every single
-    // highlight, which is wasted work (and a lot of short-lived string
-    // garbage) once a page has more than a couple of highlights on it.
-    const map = buildTextMap();
-    for (const h of this.highlights) {
-      const range = findRangeInMap(h.selector, map);
-      if (!range) continue; // source text no longer found on this page — skip silently
+  private layout(): void {
+    while (this.layer.firstChild) this.layer.removeChild(this.layer.firstChild);
+    for (const { color, range } of this.ranges) {
       for (const r of Array.from(range.getClientRects())) {
         const div = document.createElement("div");
         div.className = "sd-highlight";
@@ -88,12 +123,7 @@ export class HighlightManager {
         div.style.left = `${r.left + window.scrollX}px`;
         div.style.width = `${r.width}px`;
         div.style.height = `${r.height}px`;
-        div.style.background = h.color;
-        div.title = "Click to remove highlight";
-        div.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.remove(h.id);
-        });
+        div.style.background = color;
         this.layer.appendChild(div);
       }
     }

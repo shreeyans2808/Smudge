@@ -1,9 +1,9 @@
-// Importing this registers its onMessage listener (cheap), which is what
+// Importing this registers its onMessage listener (cheap), so the icon click works.
 // actually triggers bootstrapStickyDraw() lazily on the first click of the
 // extension icon — see bootstrap.ts. Nothing here calls it directly for a
 // regular page load; only the PDF viewer (pdf-viewer/viewer.ts) does that
 // eagerly, since navigating there is already an explicit action.
-import "./bootstrap";
+import { bootstrapStickyDraw } from "./bootstrap";
 import { PDF_AUTO_OPEN_KEY, PDF_BYPASS_HASH } from "../shared/types";
 import type { RuntimeMessage } from "../shared/types";
 
@@ -54,6 +54,14 @@ async function main(): Promise<void> {
     }
     // Auto-open is opt-in and off by default: fall through and stay dormant,
     // same as any other page, on Chrome's native PDF viewer instead.
+  }
+
+  // Restore saved notes/drawings/highlights on load for signed-in users.
+  // Previously nothing rendered until the extension icon was clicked, so
+  // after a reload or a discarded/restored tab everything looked gone.
+  if (!(isPdfDocument() && !bypassing && location.protocol !== "file:")) {
+    const { authState } = await chrome.storage.local.get("authState");
+    if (authState) void bootstrapStickyDraw();
   }
 }
 

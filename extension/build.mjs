@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, existsSync, readFileSync, writeFileSync } from "node
 import path from "node:path";
 
 const watch = process.argv.includes("--watch");
-const outdir = "dist";
+const outdir = process.env.STICKY_DRAW_OUTDIR || "dist";
 
 // API base URL used by the extension at runtime. Override for prod builds with:
 //   STICKY_DRAW_API_BASE=https://your-app.fly.dev npm run build

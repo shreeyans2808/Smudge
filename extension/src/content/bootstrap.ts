@@ -115,17 +115,15 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
   postIts = new PostItManager((notes) => notesQueue.schedule(notes));
   postIts.loadInitial(initialNotes);
 
-  // autoFlush: false — drawing is the single heaviest per-frame rendering
-  // cost on the page (especially on a long PDF), so a background save
-  // shouldn't be competing with that mid-gesture. Nothing is sent until the
-  // palette's Save button is clicked (see palette.ts / whiteboard-overlay.ts).
+  // Autosaved (debounced, and flushed when the tab is hidden) so drawings
+  // survive switching tabs/reloading; the palette's Save button still
+  // flushes immediately.
   const wbQueue = new SaveQueue<WBData>(
     "whiteboard",
     pageKey,
     (shapes) => saveWhiteboard(pageKey, shapes),
     1500,
     (state) => whiteboard?.setSaveState(state === "offline" ? "dirty" : state),
-    false,
   );
   whiteboard = new WhiteboardOverlay(
     initialShapes,

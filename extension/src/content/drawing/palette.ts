@@ -4,7 +4,7 @@ import { createIcon } from "../ui/icons";
 import { attachTooltip } from "../ui/tooltip";
 import { COLORS, SIZES } from "../../shared/types";
 
-export type Tool = "select" | "pen" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "laser" | "highlight";
+export type Tool = "select" | "pen" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "laser" | "highlight" | "cover";
 export type SaveState = "saved" | "saving" | "dirty";
 
 const TOOL_ICONS: Record<Tool, Parameters<typeof createIcon>[0]> = {
@@ -18,6 +18,7 @@ const TOOL_ICONS: Record<Tool, Parameters<typeof createIcon>[0]> = {
   text: "text",
   laser: "laser",
   highlight: "highlighter",
+  cover: "cover",
 };
 
 const TOOL_TITLES: Record<Tool, string> = {
@@ -31,6 +32,7 @@ const TOOL_TITLES: Record<Tool, string> = {
   text: "Text",
   laser: "Laser pointer",
   highlight: "Highlight text",
+  cover: "Cover (fading block)",
 };
 
 const COLOR_NAMES: Record<string, string> = {
@@ -51,7 +53,15 @@ const SIZE_LABELS: Record<number, string> = {
   14: "Extra thick",
 };
 
+const COVER_DURATIONS: Array<{ label: string; ms: number; title: string }> = [
+  { label: "2s", ms: 2000, title: "Fade after 2 seconds" },
+  { label: "10s", ms: 10000, title: "Fade after 10 seconds" },
+  { label: "1m", ms: 60000, title: "Fade after 1 minute" },
+  { label: "Stay", ms: 0, title: "Stay until I close drawing" },
+];
+
 export type PaletteCallbacks = {
+  onCoverDurationChange: (ms: number) => void;
   onToolChange: (tool: Tool) => void;
   onColorChange: (color: string) => void;
   onSizeChange: (size: number) => void;
@@ -79,6 +89,8 @@ export class Palette {
   private savePill!: HTMLElement;
   private toolButtons = new Map<Tool, HTMLButtonElement>();
   private colorSwatches = new Map<string, HTMLElement>();
+  private coverRow!: HTMLElement;
+  private coverButtons = new Map<number, HTMLElement>();
   private sizeButtons = new Map<number, HTMLElement>();
 
   constructor(private cb: PaletteCallbacks) {
@@ -145,7 +157,28 @@ export class Palette {
       colorRow.appendChild(swatch);
       this.colorSwatches.set(color, swatch);
     }
+    const custom = document.createElement("input");
+    custom.type = "color";
+    custom.className = "sd-color-custom";
+    custom.value = "#ff00aa";
+    attachTooltip(custom, "Custom colour");
+    custom.addEventListener("input", () => this.setColor(custom.value));
+    colorRow.appendChild(custom);
     this.el.appendChild(colorRow);
+
+    this.coverRow = document.createElement("div");
+    this.coverRow.className = "sd-palette-row";
+    this.coverRow.style.display = "none";
+    for (const d of COVER_DURATIONS) {
+      const btn = document.createElement("button");
+      btn.className = "sd-cover-btn";
+      btn.textContent = d.label;
+      attachTooltip(btn, d.title);
+      btn.addEventListener("click", () => this.setCoverDuration(d.ms));
+      this.coverRow.appendChild(btn);
+      this.coverButtons.set(d.ms, btn);
+    }
+    this.el.appendChild(this.coverRow);
 
     const sizeRow = document.createElement("div");
     sizeRow.className = "sd-palette-row";
@@ -199,11 +232,18 @@ export class Palette {
     this.setTool(this.tool);
     this.setColor(this.color);
     this.setSize(this.size);
+    this.setCoverDuration(COVER_DURATIONS[1]!.ms);
+  }
+
+  private setCoverDuration(ms: number): void {
+    for (const [d, el] of this.coverButtons) el.classList.toggle("active", d === ms);
+    this.cb.onCoverDurationChange(ms);
   }
 
   private setTool(tool: Tool): void {
     this.tool = tool;
     for (const [t, btn] of this.toolButtons) btn.classList.toggle("active", t === tool);
+    this.coverRow.style.display = tool === "cover" ? "flex" : "none";
     this.cb.onToolChange(tool);
   }
 
