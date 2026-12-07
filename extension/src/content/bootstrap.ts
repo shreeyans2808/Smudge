@@ -5,7 +5,7 @@
 // "a page with a body" as far as this code is concerned.
 
 import { mountShadowRoot } from "./shadow-root";
-import { getPageKey } from "./page-key";
+import { getPageKey, invalidatePageKey } from "./page-key";
 import { PostItManager } from "./sticky-notes/sticky-notes";
 import { WhiteboardOverlay } from "./drawing/whiteboard-overlay";
 import { HighlightManager } from "./highlighting/highlight-manager";
@@ -105,13 +105,58 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
   const pageKey = await getPageKey();
   const auth = await getAuthState();
 
-  const [initialNotes, initialShapes, initialHighlights] = await Promise.all([
-    auth ? fetchNotes(pageKey) : Promise.resolve<PostItNote[]>([]),
-    auth ? fetchWhiteboard(pageKey) : Promise.resolve<WBData>([]),
-    auth ? fetchHighlights(pageKey) : Promise.resolve<Highlight[]>([]),
-  ]);
+  // null = the fetch itself failed (server unreachable) — NOT the same as
+  // "this page has nothing saved". Loading [] on a failed fetch would let
+  // the first local edit PUT a list containing only that edit and destroy
+  // everything previously saved for this page (the server replaces the
+  // whole row). On failure we fall back to the SaveQueue's offline buffer
+  // (the last payload that failed to save) and, if that's empty too, block
+  // saving until a fetch succeeds.
+  // Returns the data to load plus whether the server's current state is
+  // KNOWN (fetch succeeded). When the fetch failed we fall back to the
+  // SaveQueue's offline buffer (the last payload that failed to save); if
+  // there's no buffer either, the server's state is unknown and saving must
+  // stay blocked until a fetch succeeds — a blind PUT would overwrite it.
+  async function loadOrBuffered<T>(
+    fetchFn: () => Promise<T[] | null>,
+    kind: string,
+  ): Promise<{ data: T[]; known: boolean }> {
+    const fetched = auth ? await fetchFn() : null;
+    if (fetched !== null) return { data: fetched, known: true };
+    const userId = auth?.userId ?? "";
+    try {
+      const storageKey = `sd-queue-${kind}-${userId}-${pageKey}`;
+      const stored = await chrome.storage.local.get(storageKey);
+      const buffered = stored[storageKey] as T[] | undefined;
+      if (buffered !== undefined) return { data: buffered, known: false };
+    } catch {
+      // stale context — fall through
+    }
+    return { data: [], known: false };
+  }
 
-  const notesQueue = new SaveQueue<PostItNote[]>("notes", pageKey, (notes) => saveNotes(pageKey, notes), 800, () => {});
+  const [notesResult, shapesResult, highlightsResult] = await Promise.all([
+    loadOrBuffered(() => fetchNotes(pageKey), "notes"),
+    loadOrBuffered(() => fetchWhiteboard(pageKey), "whiteboard"),
+    loadOrBuffered(() => fetchHighlights(pageKey), "highlights"),
+  ]);
+  const initialNotes = notesResult.data;
+  const initialShapes = shapesResult.data;
+  const initialHighlights = highlightsResult.data;
+  // When the initial fetch failed, we can't tell what the server actually
+  // holds — saving would overwrite it. Gate the queues until a fetch
+  // succeeds (retried lazily on the next auth-state change or page reload).
+  let serverStateKnown =
+    notesResult.known && shapesResult.known && highlightsResult.known;
+
+  const notesQueue = new SaveQueue<PostItNote[]>(
+    "notes",
+    pageKey,
+    auth?.userId ?? "",
+    (notes) => (serverStateKnown ? saveNotes(pageKey, notes) : Promise.resolve(false)),
+    800,
+    () => {},
+  );
   postIts = new PostItManager((notes) => notesQueue.schedule(notes));
   postIts.loadInitial(initialNotes);
 
@@ -121,7 +166,8 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
   const wbQueue = new SaveQueue<WBData>(
     "whiteboard",
     pageKey,
-    (shapes) => saveWhiteboard(pageKey, shapes),
+    auth?.userId ?? "",
+    (shapes) => (serverStateKnown ? saveWhiteboard(pageKey, shapes) : Promise.resolve(false)),
     1500,
     (state) => whiteboard?.setSaveState(state === "offline" ? "dirty" : state),
   );
@@ -138,7 +184,8 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
   const highlightsQueue = new SaveQueue<Highlight[]>(
     "highlights",
     pageKey,
-    (highlights) => saveHighlights(pageKey, highlights),
+    auth?.userId ?? "",
+    (highlights) => (serverStateKnown ? saveHighlights(pageKey, highlights) : Promise.resolve(false)),
     500,
     () => {},
   );
@@ -163,7 +210,57 @@ async function runBootstrap(autoShowToolbar: boolean): Promise<void> {
       return;
     }
     hideSessionExpiredBanner();
+    // A DIFFERENT account signed in on this tab. The page still shows the
+    // previous account's notes/shapes/highlights; saving now would PUT that
+    // stale list and overwrite the new account's data for this page (the
+    // server replaces the whole row). Block saves and ask for a reload —
+    // reloading re-fetches under the new account.
+    if (auth && state.userId !== auth.userId) {
+      serverStateKnown = false;
+      showSessionExpiredBanner(
+        () => location.reload(),
+        "A different account signed in — reload to load its notes for this page.",
+        "Reload",
+      );
+      return;
+    }
+    // Same account re-signed-in after a 401: re-fetch so the page reflects
+    // what the server actually holds instead of trusting stale in-memory
+    // state, and re-enable saving once it succeeds.
+    void (async () => {
+      const [notes, shapes, hls] = await Promise.all([
+        fetchNotes(pageKey),
+        fetchWhiteboard(pageKey),
+        fetchHighlights(pageKey),
+      ]);
+      if (notes === null || shapes === null || hls === null) return; // still unreachable — keep saves blocked
+      serverStateKnown = true;
+      postIts?.reload(notes);
+      whiteboard?.reload(shapes);
+      highlights?.reload(hls);
+    })();
   });
+
+  // SPA navigations (pushState/replaceState/popstate) change the URL without
+  // a page load. The managers and queues above are bound to the pageKey that
+  // was current at bootstrap time, so once that happens the only safe thing
+  // is to invalidate the cached key and ask for a reload — saving under the
+  // old key after navigating would file notes on the wrong page.
+  // Content scripts run in an isolated world, so patching history.pushState
+  // here would NOT see the page's own calls — a cheap href poll is the only
+  // detection that works from this side of the boundary. (popstate is
+  // covered by the poll too.)
+  invalidatePageKey();
+  let watchedUrl = location.href;
+  window.setInterval(() => {
+    if (location.href === watchedUrl) return;
+    watchedUrl = location.href;
+    showSessionExpiredBanner(
+      () => location.reload(),
+      "This page navigated to a new URL — reload to move your notes to it.",
+      "Reload",
+    );
+  }, 1000);
 
   const wb = whiteboard;
   document.addEventListener("keydown", (e) => {

@@ -70,6 +70,11 @@ export class HighlightManager {
     this.render();
   }
 
+  /** Replace the whole highlight list after a re-fetch (re-signed-in, re-synced with the server). */
+  reload(highlights: Highlight[]): void {
+    this.loadInitial(highlights);
+  }
+
   /** Highlights the selection — or, if it overlaps existing highlight(s), removes those instead (re-highlight to undo). */
   add(selector: TextQuoteSelector, color: string): void {
     const map = buildTextMap();

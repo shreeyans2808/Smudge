@@ -42,6 +42,9 @@ export class PostItManager {
       });
     });
     // A note's region can show up late (SPAs) or shift without a scroll event.
+    // Only runs while at least one note is anchored to an inner scroll
+    // region — window-anchored notes follow the scroll for free, so polling
+    // for them is pure waste on the (majority) pages that have none.
     window.setInterval(() => {
       if (this.notes.some((n) => n.anchor !== undefined && n.anchor !== "w")) this.repositionAll();
     }, 1000);
@@ -71,6 +74,11 @@ export class PostItManager {
   loadInitial(notes: PostItNote[]): void {
     this.notes = notes;
     this.render();
+  }
+
+  /** Replace the whole note list after a re-fetch (e.g. re-signed-in and re-synced with the server). */
+  reload(notes: PostItNote[]): void {
+    this.loadInitial(notes);
   }
 
   private maxZ(): number {

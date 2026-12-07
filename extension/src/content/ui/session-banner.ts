@@ -7,20 +7,26 @@ import { getShadowRoot } from "../shadow-root";
 
 let bannerEl: HTMLElement | null = null;
 
-export function showSessionExpiredBanner(onSignIn: () => void): void {
+export function showSessionExpiredBanner(
+  onAction: () => void,
+  // Defaults describe the signed-out case; other callers (e.g. the SPA
+  // navigation prompt) pass their own wording.
+  message = "Signed out — new changes aren't being saved.",
+  actionLabel = "Sign in",
+): void {
   if (bannerEl) return; // already showing
   const el = document.createElement("div");
   el.className = "sd-session-banner";
 
   const text = document.createElement("span");
-  text.textContent = "Signed out — new changes aren't being saved.";
+  text.textContent = message;
   el.appendChild(text);
 
   const signInBtn = document.createElement("button");
   signInBtn.className = "sd-session-banner-btn";
-  signInBtn.textContent = "Sign in";
+  signInBtn.textContent = actionLabel;
   signInBtn.addEventListener("click", () => {
-    onSignIn();
+    onAction();
     hideSessionExpiredBanner();
   });
   el.appendChild(signInBtn);

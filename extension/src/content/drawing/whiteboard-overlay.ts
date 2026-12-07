@@ -262,6 +262,13 @@ export class WhiteboardOverlay {
     return list.filter((sh) => this.isCommitted(sh));
   }
 
+  /** Replace the whole shape list after a re-fetch (re-signed-in, re-synced with the server). */
+  reload(shapes: WBData): void {
+    this.undoRedo.reset(shapes);
+    this.refreshCommitted();
+    this.redrawWithSelection();
+  }
+
   // Runs `fn` with the canvas translated so content-space coordinates of
   // `anchor`'s region land in the right place, clipped to that region.
   private withSpace(anchor: Anchor, fn: () => void, clip = true): void {

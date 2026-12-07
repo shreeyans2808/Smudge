@@ -28,6 +28,7 @@ export class SaveQueue<T> {
   constructor(
     kind: string,
     pageKey: string,
+    userId: string,
     private saveFn: (data: T) => Promise<boolean>,
     private debounceMs: number,
     private onStateChange: (state: SaveState) => void,
@@ -40,7 +41,9 @@ export class SaveQueue<T> {
     // no business competing with that, however small it is in practice.
     private autoFlush: boolean = true,
   ) {
-    this.storageKey = `sd-queue-${kind}-${pageKey}`;
+    // Keyed by user too: a buffer left by account A must never be flushed
+    // into account B's data if someone else signs in on this machine.
+    this.storageKey = `sd-queue-${kind}-${userId}-${pageKey}`;
     void this.flushPersistedQueue();
     window.addEventListener("online", () => void this.flushPersistedQueue());
     document.addEventListener("visibilitychange", () => {

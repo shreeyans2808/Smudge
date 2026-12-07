@@ -2,12 +2,19 @@
 // re-attach to the same page on future visits, ignoring tracking params
 // and hash fragments (which never affect content identity).
 
-const TRACKING_PARAM_PREFIXES = ["utm_", "fbclid", "gclid", "mc_", "igshid", "ref"];
+// "ref" must match the exact param name, not a prefix — otherwise
+// meaningful params like reference= or region= get stripped too.
+const TRACKING_PARAM_PREFIXES = ["utm_", "fbclid", "gclid", "mc_", "igshid"];
+const TRACKING_PARAM_NAMES = ["ref"];
 
 function stripTrackingParams(search: string): string {
   const params = new URLSearchParams(search);
   for (const key of [...params.keys()]) {
-    if (TRACKING_PARAM_PREFIXES.some((p) => key.toLowerCase().startsWith(p))) {
+    const lower = key.toLowerCase();
+    if (
+      TRACKING_PARAM_PREFIXES.some((p) => lower.startsWith(p)) ||
+      TRACKING_PARAM_NAMES.includes(lower)
+    ) {
       params.delete(key);
     }
   }
@@ -45,4 +52,12 @@ export async function getPageKey(): Promise<string> {
   if (cachedKey) return cachedKey;
   cachedKey = await sha256Hex(canonicalUrl());
   return cachedKey;
+}
+
+// SPA navigations (pushState/replaceState/popstate) change the URL without a
+// page load, so the cached key would keep pointing at the page the tab first
+// landed on — notes created after navigating would be saved under the wrong
+// page. Exported so bootstrap can detect a navigation and re-sync.
+export function invalidatePageKey(): void {
+  cachedKey = null;
 }

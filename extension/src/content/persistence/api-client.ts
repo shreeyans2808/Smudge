@@ -10,11 +10,14 @@ async function apiRequest(method: "GET" | "PUT", path: string, body?: unknown): 
   return chrome.runtime.sendMessage({ type: "API_REQUEST", method, path, body } satisfies RuntimeMessage);
 }
 
-export async function fetchNotes(pageKey: string): Promise<PostItNote[]> {
+// null = the request itself failed (server unreachable, not signed in) —
+// distinct from an empty list, which means "this page has nothing saved".
+// Callers must treat null as "unknown, don't overwrite" rather than "empty".
+export async function fetchNotes(pageKey: string): Promise<PostItNote[] | null> {
   const auth = await getAuthState();
-  if (!auth) return [];
+  if (!auth) return null;
   const res = await apiRequest("GET", `/api/notes?pageKey=${encodeURIComponent(pageKey)}`);
-  if (!res.ok) return [];
+  if (!res.ok) return null;
   return (res.data as { notes: PostItNote[] }).notes ?? [];
 }
 
@@ -25,11 +28,11 @@ export async function saveNotes(pageKey: string, notes: PostItNote[]): Promise<b
   return res.ok;
 }
 
-export async function fetchWhiteboard(pageKey: string): Promise<WBData> {
+export async function fetchWhiteboard(pageKey: string): Promise<WBData | null> {
   const auth = await getAuthState();
-  if (!auth) return [];
+  if (!auth) return null;
   const res = await apiRequest("GET", `/api/whiteboard?pageKey=${encodeURIComponent(pageKey)}`);
-  if (!res.ok) return [];
+  if (!res.ok) return null;
   return (res.data as { shapes: WBData }).shapes ?? [];
 }
 
@@ -40,11 +43,11 @@ export async function saveWhiteboard(pageKey: string, shapes: WBData): Promise<b
   return res.ok;
 }
 
-export async function fetchHighlights(pageKey: string): Promise<Highlight[]> {
+export async function fetchHighlights(pageKey: string): Promise<Highlight[] | null> {
   const auth = await getAuthState();
-  if (!auth) return [];
+  if (!auth) return null;
   const res = await apiRequest("GET", `/api/highlights?pageKey=${encodeURIComponent(pageKey)}`);
-  if (!res.ok) return [];
+  if (!res.ok) return null;
   return (res.data as { highlights: Highlight[] }).highlights ?? [];
 }
 

@@ -10,6 +10,19 @@ import type { WBData, WBShape } from "../../shared/types";
 // most editors).
 const MAX_HISTORY = 150;
 
+// Each history entry is a full deep copy of every shape — including base64
+// data-URL images, which can be megabytes each. 150 snapshots of an
+// image-heavy drawing can pin hundreds of MB for the page's lifetime, so
+// once the history contains image shapes the cap drops sharply (undo depth
+// is a fair trade for not OOMing a long session).
+const MAX_HISTORY_WITH_IMAGES = 20;
+
+function historyCap(stack: WBData[]): number {
+  return stack.some((snap) => snap.some((s) => s.t === "image"))
+    ? MAX_HISTORY_WITH_IMAGES
+    : MAX_HISTORY;
+}
+
 export class UndoRedoStack {
   private stack: WBData[] = [[]];
   private idx = 0;
@@ -28,7 +41,8 @@ export class UndoRedoStack {
   /** Pushes an arbitrary new snapshot as a single undo step. */
   commit(next: WBData): void {
     let stack = this.stack.slice(0, this.idx + 1).concat([next]);
-    if (stack.length > MAX_HISTORY) stack = stack.slice(stack.length - MAX_HISTORY);
+    const cap = historyCap(stack);
+    if (stack.length > cap) stack = stack.slice(stack.length - cap);
     this.stack = stack;
     this.idx = this.stack.length - 1;
     this.onChange(next);
@@ -66,5 +80,12 @@ export class UndoRedoStack {
 
   clearAll(): void {
     this.commit([]);
+  }
+
+  /** Replace the whole history after a re-fetch (re-signed-in, re-synced with the server). */
+  reset(shapes: WBData): void {
+    this.stack = [shapes];
+    this.idx = 0;
+    this.onChange(shapes);
   }
 }

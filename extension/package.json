@@ -1,6 +1,6 @@
 {
   "name": "smudge-extension",
-  "version": "0.1.0",
+  "version": "0.1.8",
   "private": true,
   "description": "Sticky notes, quoting, and drawing on any webpage.",
   "scripts": {
